@@ -35,7 +35,10 @@ async function open(page: Page, pinset = 'untouched', extra = '', revealAll = tr
   if (!revealAll) await page.getByTestId('dev-reveal').uncheck();
   if (pinset !== 'untouched') {
     await page.getByTestId('pinset').selectOption(pinset);
-    await expect(page.locator('[data-testid^="pin-"]')).toHaveCount(pinsets[pinset]?.length ?? 0);
+    // the edge is at 0: the set's pins wait ahead of it, in the stack (04 §4, M8.4)
+    await expect(page.locator('.timeline .pin, .timeline .ahead li')).toHaveCount(
+      pinsets[pinset]?.length ?? 0,
+    );
   }
   await expect(page.getByTestId('playhead')).toHaveAttribute('data-streamed', '');
   await expect(page.getByTestId('playhead')).toHaveAttribute('data-edge', '0');

@@ -87,7 +87,8 @@ test('a pin set loaded from the Pin sets tab reproduces its golden playback', as
   const errors = watchConsole(page);
   await openDev(page);
   await page.getByTestId('pinset').selectOption('road_both');
-  await expect(page.locator('[data-testid^="pin-"]')).toHaveCount(5);
+  // the edge is at 0: the set's pins wait ahead of it, in the stack (04 §4, M8.4)
+  await expect(page.locator('.timeline .pin, .timeline .ahead li')).toHaveCount(5);
   await playToEnd(page);
   const golden = JSON.parse(
     readFileSync(join(import.meta.dirname, '..', 'golden', 'road_both.s1.expected.json'), 'utf8'),
