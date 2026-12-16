@@ -18,7 +18,7 @@ import {
   type RerunRequest,
 } from '../../src/sim/recompute';
 import { hash32 } from '../../src/sim/rng';
-import type { Frame, Frontier, Pin, WatchedFact } from '../../src/sim/types';
+import type { Frame, Frontier, Pin, RecomputeResult, WatchedFact } from '../../src/sim/types';
 import { tiny } from './helpers';
 
 const glowAt = (tick: number, id = 'glow'): Pin => ({
@@ -200,7 +200,17 @@ describe('re-run properties (20 random pin sets)', () => {
       const before = rerunAll(setup, null, req(base, open(setup)));
       expect(editTick(before, setup.seed, pins, [])).toBe(Math.min(last.tick, before.result.edge));
       const edited = rerunAll(setup, before, req(pins, open(setup)));
-      expect(canonicalJson(edited.result)).toBe(canonicalJson(full.result));
+      // the same result; only the work differs: from a checkpoint, fewer ticks computed (03 §17)
+      const work = (r: RecomputeResult) => ({ ...r, stats: { ...r.stats, ticks: 0 } });
+      expect(canonicalJson(work(edited.result))).toBe(canonicalJson(work(full.result)));
+      expect(edited.result.stats.ticks).toBe(
+        full.result.stats.ticks -
+          Math.trunc(
+            Math.max(0, editTick(before, setup.seed, pins, []) - 1) /
+              tiny.tuning.waves.checkpointEvery,
+          ) *
+            tiny.tuning.waves.checkpointEvery,
+      );
       expect(canonicalJson(edited.edgeWave)).toBe(canonicalJson(full.edgeWave));
       expect(canonicalJson(edited.checkpoints)).toBe(canonicalJson(full.checkpoints));
       if (last.tick >= tiny.tuning.waves.checkpointEvery) replayed += 1;

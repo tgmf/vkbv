@@ -6,11 +6,11 @@
 // M8 adds the debug panel's hooks (retune, strain, the Player tab's buttons), telemetry (07 §6) and
 // assist mode's disruption warnings in the break alert (06 §2).
 import { createStore, markRaw } from 'solid-js';
-import type { SimClient } from '../bridge/client';
 import type {
   Frame,
   Pin,
   RecomputeResult,
+  SimClient,
   RerunStats,
   TickSamples,
   WatchedFact,
@@ -137,14 +137,46 @@ export interface Feedback {
   /** Story dots the edit removed (docs/questions.md M6-3), and changed-unwatched marks it added. */
   dotsGone: number[];
   marksNew: number[];
-  /** Ordinary cards whose pins the new edge cut, flying back to the hand, from their ticks. */
-  returned: { card: string; tick: number }[];
-  /** Unique and power pins the new edge moved. */
-  moved: string[];
+  /** Pins the edit left ahead of the new edge that were not ahead before: they slide into the waiting
+   * stack (06 §6). */
+  ahead: string[];
   /** The timeline's end changed kind (to or from fray or anchor). */
   endChanged: boolean;
   until: number;
 }
+
+/**
+ * One player action as the debug panel's Perf tab lists it (06 §10): the re-runs it asked for and what
+ * they cost, in the worker and on the main thread while their patches streamed in.
+ */
+export interface PerfAction {
+  /** `card`, `power`, `withdraw`, `move` (an edit), `day` (a day's first re-run), `strain`. */
+  kind: string;
+  tick: number;
+  /** The `recompute` requests the action sent: one at most (04 §4). */
+  requests: number;
+  /** The last re-run's ticks, worker time, time per tick and time to its first streamed frames. */
+  ticks: number | null;
+  workerMs: number | null;
+  msPerTick: number | null;
+  firstMs: number | null;
+  /** Main thread, over the streamed patches: their count, the time applying them (frames copied into
+   * the view, then the Solid store updated and its effects run), and the longest one. */
+  patches: number;
+  patchMs: number;
+  patchMaxMs: number;
+  copyMs: number;
+  syncMs: number;
+  /** The animation loop's work per frame while its re-run streamed: total, the renderer's share,
+   * longest, frames. */
+  frameMs: number;
+  renderMs: number;
+  frameMaxMs: number;
+  frames: number;
+}
+
+const PERF_ACTIONS = 20;
+const PERF_OBSERVES = 100;
 
 /** The special's confirm step (06 §6), shown at the target. */
 export interface ConfirmStep {
@@ -224,6 +256,11 @@ export interface Game {
   track: Track;
   /** The page is being left: `session_end` (07 §6). */
   endSession(): void;
+  /** The Perf tab (06 §10): the last actions, newest last, and the last observes' round trips (ms). */
+  perf(): { actions: readonly PerfAction[]; observes: readonly number[] };
+  /** The animation loop's work on one frame and the renderer's part of it (ms), counted for the
+   * action whose re-run streams. */
+  noteFrame(ms: number, renderMs: number): void;
 }
 
 export interface UiState {
@@ -357,6 +394,31 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
   let wasAtFray = false;
   let hadAnchor = false;
   let strainRunning = false;
+  // the Perf tab (06 §10)
+  let perfActions: PerfAction[] = [];
+  let perfNow: PerfAction | null = null;
+  let observeMs: number[] = [];
+  const beginAction = (kind: string, tick: number) => {
+    perfNow = {
+      kind,
+      tick,
+      requests: 0,
+      ticks: null,
+      workerMs: null,
+      msPerTick: null,
+      firstMs: null,
+      patches: 0,
+      patchMs: 0,
+      patchMaxMs: 0,
+      copyMs: 0,
+      syncMs: 0,
+      frameMs: 0,
+      renderMs: 0,
+      frameMaxMs: 0,
+      frames: 0,
+    };
+    perfActions = [...perfActions, perfNow].slice(-PERF_ACTIONS);
+  };
 
   const minSpan = () => Math.max(c.tuning.timeline.minSpanTicks, 1);
   const targetsNow = (): Targets | null => (held ? targetsOf(player, view, c, held) : null);
@@ -573,6 +635,8 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     const t0 = performance.now();
     let firstMs: number | null = null;
     let fromTick = 0;
+    const rec = perfNow;
+    if (rec) rec.requests += 1;
     const request = sim.request(
       {
         kind: 'recompute',
@@ -591,6 +655,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
           fromTick = from;
         }
         first = false;
+        const a = performance.now();
         view = {
           ...view,
           frames: [...view.frames.slice(0, from), ...frames],
@@ -598,7 +663,18 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
           edge: patch.upTo,
           streamedUpTo: patch.upTo,
         };
+        const b = performance.now();
         sync();
+        // Solid applies the store's changes in a microtask queued by `sync`: this one runs after it
+        if (rec)
+          queueMicrotask(() => {
+            const d = performance.now();
+            rec.patches += 1;
+            rec.copyMs += b - a;
+            rec.syncMs += d - b;
+            rec.patchMs += d - a;
+            rec.patchMaxMs = Math.max(rec.patchMaxMs, d - a);
+          });
       },
     );
     // telemetry (07 §6): the time to the first streamed frames, every 10th and every one over budget
@@ -607,6 +683,12 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
         counts.recomputes += 1;
         const r = reply.result;
         const ms = firstMs ?? Math.round(performance.now() - t0);
+        if (rec) {
+          rec.ticks = r.stats.ticks;
+          rec.workerMs = r.stats.ms;
+          rec.msPerTick = r.stats.msPerTick;
+          rec.firstMs = ms;
+        }
         if (counts.recomputes % RECOMPUTE_EVERY === 0 || ms > c.tuning.budgets.recomputeMs)
           track('recompute', {
             ms,
@@ -680,6 +762,13 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
       });
   }
 
+  /** What an edit did to the pins, for the Perf tab: played a card or a power, withdrew, or moved. */
+  function kindOf(a: readonly Pin[], b: readonly Pin[]): string {
+    const added = b.find((x) => !a.some((y) => y.id === x.id));
+    if (added) return added.kind;
+    return a.some((x) => !b.some((y) => y.id === x.id)) ? 'withdraw' : 'move';
+  }
+
   /** The earliest tick at which two pin lists differ (assist mode's disruption check starts there). */
   function editTickOf(a: readonly Pin[], b: readonly Pin[]): number {
     const key = (x: Pin) => JSON.stringify(x);
@@ -719,6 +808,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
 
   /** The day's first re-run, from tick 0 to the frontier limit; `then` runs on its result. */
   function firstRun(me: number, then: () => void): void {
+    beginAction('day', 0);
     void recompute(player, false, () => undefined).then((reply) => {
       if (me !== session) return;
       if (reply.kind !== 'result') {
@@ -819,6 +909,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     };
     const me = session;
     const after = r.player;
+    beginAction(kindOf(player.pins, after.pins), editTickOf(player.pins, after.pins));
     sync();
     void recompute(after, true, (from) => {
       if (pending) pending = { ...pending, from };
@@ -830,7 +921,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
         return;
       }
       preview = reply.result;
-      const notice = previewNotice(after, c, reply.result);
+      const notice = previewNotice(reply.result);
       // assist mode: forming stories the edit drops by more than the knob's share (06 §2)
       const before = pending.before;
       const disrupted = settings.assist
@@ -855,7 +946,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     if (pending?.phase !== 'alert' || !pending.notice) return;
     const n = pending.notice;
     track('break_alert', {
-      count: n.breaks.length + n.moves.length + pending.disrupted.length,
+      count: n.breaks.length + pending.disrupted.length,
       confirmed,
     });
   }
@@ -870,7 +961,10 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     sync();
   }
 
-  /** The edit lands: the worker commits the preview; reopened facts and cut pins are applied. */
+  /**
+   * The edit lands: the worker commits the preview and reopened facts are applied. Nothing is re-run:
+   * pins ahead of the new edge stay in the log and wait (04 §4, one edit, one re-run).
+   */
   function land(): void {
     const p = pending;
     const result = preview;
@@ -884,20 +978,14 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     // edit feedback (06 §6)
     const dotsBefore = storyDots(c, before.player.watched).map((d) => d.t);
     const dotsAfter = new Set(storyDots(c, committed.watched).map((d) => d.t));
-    const returned = p.after.pins
-      .filter((x) => x.kind === 'card' && !committed.pins.some((y) => y.id === x.id))
-      .map((x) => ({ card: x.kind === 'card' ? x.card : '', tick: x.tick }));
-    const moved = committed.pins
-      .filter((x) => p.after.pins.some((y) => y.id === x.id && y.tick !== x.tick))
-      .map((x) => x.id);
+    const wasAhead = before.player.pins.filter((x) => x.tick > before.view.edge).map((x) => x.id);
     feedback = {
       from: p.from ?? 0,
       dotsGone: dotsBefore.filter((t) => !dotsAfter.has(t)),
       marksNew: committed.marks.changedUnwatched.filter(
         (t) => !before.player.marks.changedUnwatched.includes(t),
       ),
-      returned,
-      moved,
+      ahead: result.ahead.filter((id) => !wasAhead.includes(id)),
       endChanged: before.view.end.kind !== result.end.kind,
       until: nowMs + DOTS_MS,
     };
@@ -926,13 +1014,6 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     void sim.request({ kind: 'commit' }).then((ok) => {
       if (me !== session) return;
       if (ok.kind !== 'ready') console.error(`commit: ${ok.kind}`);
-      // pins the new edge moved: the committed timeline is re-run with them (decisions.md, M3)
-      if (pinsKey(committed.pins) !== pinsKey(p.after.pins))
-        void recompute(committed, false, () => undefined).then((reply) => {
-          if (me !== session || reply.kind !== 'result') return;
-          view = viewOf(reply.result);
-          sync();
-        });
     });
   }
 
@@ -1045,8 +1126,10 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     }
     busy = true;
     const me = session;
+    const sent = performance.now();
     void sim.request({ kind: 'observe', tick: t, cat }).then((reply) => {
       if (me !== session) return;
+      observeMs = [...observeMs, performance.now() - sent].slice(-PERF_OBSERVES);
       busy = false;
       observed(reply, performance.now() + BUBBLE_MS);
       const next = waiting;
@@ -1345,6 +1428,9 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
       if (pending || busy || strainRunning || phase !== 'play') return;
       shuttle = PAUSED;
       strainRunning = true;
+      beginAction('strain', view.edge);
+      const rec = perfNow;
+      if (rec) rec.requests += 1;
       sync();
       const me = session;
       void sim
@@ -1388,6 +1474,15 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
         lanternEdge: view.edge,
         anchorWatched: player.anchorWatched,
       });
+    },
+    perf: () => ({ actions: perfActions, observes: observeMs }),
+    noteFrame(ms, renderMs) {
+      const rec = perfNow;
+      if (!rec || view.streamedUpTo === null) return;
+      rec.frames += 1;
+      rec.frameMs += ms;
+      rec.renderMs += renderMs;
+      rec.frameMaxMs = Math.max(rec.frameMaxMs, ms);
     },
   };
 }

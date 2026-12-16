@@ -184,9 +184,12 @@ export function World(props: WorldProps) {
     const loop = (now: number) => {
       const dt = Math.min(100, now - last);
       last = now;
+      const t0 = performance.now();
       props.game.frame(dt, now);
       const v = viewAt(now);
+      const t1 = performance.now();
       if (v) renderer.render(v, dt);
+      props.game.noteFrame(performance.now() - t0, performance.now() - t1);
       if (now - lastPositions >= POSITIONS_MS) {
         lastPositions = now;
         const out: Record<string, [number, number]> = {};

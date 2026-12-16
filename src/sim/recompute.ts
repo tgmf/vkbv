@@ -18,6 +18,7 @@ import type {
   Frame,
   Frontier,
   Pin,
+  PinId,
   RecomputeResult,
   RerunStats,
   SimEvent,
@@ -105,6 +106,10 @@ const endAt = (w: Wave): RecomputeResult['end'] => {
   return { kind: 'chapterEnd', tick: w.lantern.sim.tick };
 };
 
+/** The pins after the edge (03 §17): they stay in the log and wait for playback or a later re-run. */
+const aheadOf = (pins: readonly Pin[], edge: number): PinId[] =>
+  pins.filter((p) => p.tick > edge).map((p) => p.id);
+
 /** Whether the step that led to `w` frayed the lantern (`fraysIf` held there): the tick before ends it. */
 const frayedBefore = (w: Wave): boolean => w.fray !== null && w.fray < w.lantern.sim.tick;
 
@@ -188,6 +193,8 @@ export function* rerun(
     localCauses: 0,
     wouldLink: [],
     ms: 0,
+    ticks: 0,
+    msPerTick: 0,
   };
   let reach: number | null = null;
   frames.forEach((f, t) => {
@@ -258,6 +265,7 @@ export function* rerun(
       followed,
       watched,
     );
+    stats.ticks += 1;
     if (!passes(t, frame)) {
       // the edge is the tick before; at tick 0 the edge stays at 0
       edgeWave = before ?? w;
@@ -309,6 +317,7 @@ export function* rerun(
       end,
       reopened,
       breaks,
+      ahead: aheadOf(pins, edge),
       gazeFacts: edgeWave.gazeFacts,
       samples: samplesOf(setup, frames, trace),
       stats,
@@ -384,6 +393,7 @@ export function extendEdge(setup: FogSetup, tl: Timeline): Timeline | null {
       samples,
       edge: t,
       end,
+      ahead: aheadOf(tl.pins, t),
       gazeFacts: w.gazeFacts,
       stats: {
         ...r.stats,

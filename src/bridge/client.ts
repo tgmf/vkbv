@@ -2,14 +2,11 @@
 // Each request gets a reqId. A reply that is older than the latest request of its kind is
 // dropped (its promise never settles), so the UI keeps the previous result until the new one arrives.
 // A re-run's streamed `rerun` messages go to `onRerun`; its promise settles with the final reply.
-import type { MainToWorker, Request, WorkerToMain } from './protocol';
+import type { MainToWorker, SimClient, WorkerToMain } from './protocol';
+
+export type { SimClient } from './protocol';
 
 type Rerun = Extract<WorkerToMain, { kind: 'rerun' }>;
-
-export interface SimClient {
-  request(msg: Request, onRerun?: (patch: Rerun) => void): Promise<WorkerToMain>;
-  dispose(): void;
-}
 
 /** `onError`: the worker threw (the crash screen, M8). */
 export function createSimClient(onError?: (message: string) => void): SimClient {

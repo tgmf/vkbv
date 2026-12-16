@@ -1,5 +1,7 @@
 // Edits (04 §4): the preview's break alert, committing reopened facts, and pins an edit leaves past the
-// new lantern edge. The tiny world, seed 3, through the worker's host. `poke` is made unique here.
+// new lantern edge: they stay in the log as pins ahead (Tagir, 2026-12-16; this test checked the old
+// rule, cut and moved pins, until M8.4). The tiny world, seed 3, through the worker's host. `poke` is
+// made unique here.
 import { describe, expect, it } from 'vitest';
 import { readChapterDir } from '../../src/cli/files';
 import { TUNING_FILE } from '../../src/content/chapter1';
@@ -23,7 +25,7 @@ const paid = (f: { summary: { paidBy: Record<string, string[]> } }) =>
   Object.values(f.summary.paidBy).some((x) => x.length > 0);
 
 describe('edits (04 §4)', () => {
-  it('an edit that pulls the edge back: breaks, reopened facts, pins past the new edge', () => {
+  it('an edit that pulls the edge back: breaks, reopened facts, pins ahead left unchanged', () => {
     const d = driver(files);
     d.start(3, 3);
     d.player = inHand({ ...d.player, charge: 100 }, 'scare', 'poke');
@@ -58,16 +60,12 @@ describe('edits (04 §4)', () => {
     const preview = r.preview;
     if (!preview || !r.notice) throw new Error('no preview');
     expect(preview.edge).toBe(10);
-    // the preview reports the paid facts that reopen, and the pins that move, before the edit lands
+    // the preview reports the paid facts that reopen before the edit lands, and the pins ahead
     expect(preview.breaks.length).toBeGreaterThan(0);
     expect(preview.breaks.every(paid)).toBe(true);
     expect(preview.breaks.some((f) => f.tick > 10)).toBe(true); // a paid fact past the new edge
-    expect(r.notice.breaks).toEqual(preview.breaks);
-    expect(r.notice.moves).toEqual([
-      { pin: poke?.id, to: 10 },
-      { pin: gaze?.id, to: 10 },
-    ]);
-    expect(r.notice.alert).toBe(true);
+    expect(r.notice).toEqual({ breaks: preview.breaks, alert: true });
+    expect(preview.ahead).toEqual([scare?.id, poke?.id, gaze?.id]);
     // every watched fact past the new edge is reopened, without a test
     const past = watchedBefore.filter((f) => f.tick > 10);
     expect(past.length).toBe(19); // ticks 11..29
@@ -83,12 +81,9 @@ describe('edits (04 §4)', () => {
     );
     expect(d.player.charge).toBe(charge - 10); // moving the glow cost its price again; no refund
     expect(d.player.paid).toEqual(paidKeys);
-    // pins past the new edge: the ordinary card back in the hand, the unique card and the power at the edge
-    expect(d.player.pins.find((x) => x.id === scare?.id)).toBeUndefined();
-    expect(d.player.cards['scare']?.zone).toBe('hand');
-    expect(
-      d.player.pins.filter((x) => x.id === poke?.id || x.id === gaze?.id).map((x) => x.tick),
-    ).toEqual([10, 10]);
+    // pins ahead of the new edge: all three unchanged in the log, the ordinary card still pinned
+    expect(d.player.pins.filter((x) => x.id !== glow)).toEqual([scare, poke, gaze]);
+    expect(d.player.cards['scare']).toEqual({ zone: 'pinned', pin: scare?.id });
     expect(d.player.playhead).toBe(5);
   });
 

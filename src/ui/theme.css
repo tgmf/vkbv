@@ -475,6 +475,7 @@ mark.drive {
 }
 
 .timeline .tracks {
+  position: relative;
   min-width: 0;
 }
 
@@ -594,20 +595,47 @@ mark.drive {
   animation: pulse 0.5s ease-in-out infinite alternate;
 }
 
-.timeline .fly-home {
-  animation: fly-home 0.9s ease-in forwards;
+.timeline .ahead {
+  position: absolute;
+  right: 2px;
+  padding: 1px 6px;
+  font-size: 0.875rem;
+  color: var(--text);
+  background: repeating-linear-gradient(0deg, #3a4a6a 0 4px, #2f3b55 4px 6px);
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+  opacity: 0.6;
 }
 
-.timeline .fly-home rect {
-  fill: #3a4a6a;
-  stroke: var(--text);
+.timeline .ahead:hover,
+.timeline .ahead:focus-within {
+  opacity: 1;
 }
 
-@keyframes fly-home {
-  to {
-    transform: translateY(-140px);
-    opacity: 0;
-  }
+.timeline .ahead .list {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  display: none;
+  min-width: 18em;
+  margin: 0;
+  padding: 6px 10px;
+  list-style: none;
+  background: rgb(52 57 68 / 0.97);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.timeline .ahead:hover .list,
+.timeline .ahead:focus-within .list {
+  display: block;
+}
+
+.timeline .ahead li {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .timeline .pin text {

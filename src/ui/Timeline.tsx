@@ -2,7 +2,8 @@
 // the lantern edge as the bar's right end, a re-run streaming in, the fray, changed-unwatched marks,
 // and the shuttle's controls. Clicks and drags on the bar reach only ticks at or before the playhead.
 // Pins: drag to move, × or Delete to withdraw, a lock on unique pins, hollow or half-filled when they
-// fizzled. Edit feedback (06 §6): pulsing dots, the ripple, the end animating, cards flying home.
+// fizzled. Pins ahead of the lantern edge wait in a dimmed stack at the bar's right end (M8.4). Edit
+// feedback (06 §6): pulsing dots, the ripple, the end animating, pins sliding into the stack.
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import type { Pin } from '../bridge/protocol';
 import { movePin, withdraw } from '../player/actions';
@@ -70,10 +71,13 @@ export function Timeline(props: { game: Game; text: Text }) {
     props.text(
       p.kind === 'card' ? (c().card[p.card]?.nameKey ?? '') : (c().power[p.power]?.nameKey ?? ''),
     );
+  const allPins = () => ui().pending?.after.pins ?? ui().player.pins;
+  /** The pins on the bar, and the pins ahead of the edge, waiting in the stack (04 §4, 06 §3). */
+  const onBar = () => allPins().filter((p) => p.tick <= ui().edge);
+  const ahead = () => allPins().filter((p) => p.tick > ui().edge);
   /** Pins sharing a tick fan out sideways so none hides another. */
   const fan = (p: Pin): number => {
-    const all = ui().pending?.after.pins ?? ui().player.pins;
-    const same = all.filter((q) => q.tick === p.tick);
+    const same = onBar().filter((q) => q.tick === p.tick);
     return (same.indexOf(p) - (same.length - 1) / 2) * 20;
   };
   const unique = (p: Pin) => isLocked(c(), p);
@@ -352,15 +356,6 @@ export function Timeline(props: { game: Game; text: Text }) {
               />
             )}
           </Show>
-          <For each={fb()?.returned ?? []}>
-            {(r) => (
-              <g transform={`translate(${x(r.tick)} ${Y.pins})`}>
-                <g class="fly-home" data-testid="fly-home" data-card={r.card}>
-                  <rect x={-9} y={-9} width={18} height={18} rx={4} />
-                </g>
-              </g>
-            )}
-          </For>
           <Show when={ui().streamedUpTo !== null}>
             <line
               class="stream"
@@ -426,7 +421,7 @@ export function Timeline(props: { game: Game; text: Text }) {
               {clockText(c(), ui().playhead)}
             </text>
           </g>
-          <For each={ui().pending?.after.pins ?? ui().player.pins}>
+          <For each={onBar()}>
             {(p) => {
               const tick = () => (drag()?.id === p.id ? (drag()?.tick ?? p.tick) : p.tick);
               const shown = () => hovered() === p.id || focused() === p.id || drag()?.id === p.id;
@@ -435,7 +430,7 @@ export function Timeline(props: { game: Game; text: Text }) {
                   class={[
                     'pin',
                     fill(p),
-                    { locked: unique(p), moved: (fb()?.moved ?? []).includes(p.id) },
+                    { locked: unique(p) },
                   ]}
                   data-testid={`pin-${p.id}`}
                   data-tick={p.tick}
@@ -511,6 +506,38 @@ export function Timeline(props: { game: Game; text: Text }) {
             }}
           </For>
         </svg>
+        <Show when={ahead().length > 0}>
+          <div
+            class={['ahead', { arrive: (fb()?.ahead.length ?? 0) > 0 }]}
+            data-testid="ahead"
+            data-count={ahead().length}
+            tabindex="0"
+            role="group"
+            aria-label={props.text('ui.ahead.count', { n: ahead().length })}
+            style={{ top: `${Y.pins - 10}px` }}
+          >
+            <span class="count" aria-hidden="true">
+              {props.text('ui.ahead.count', { n: ahead().length })}
+            </span>
+            <ul class="list">
+              <For each={ahead()}>
+                {(p) => (
+                  <li data-testid={`ahead-${p.id}`} data-tick={p.tick}>
+                    <span>{label(p)}</span>
+                    <button
+                      type="button"
+                      data-testid={`ahead-withdraw-${p.id}`}
+                      aria-label={`${props.text('ui.pin.withdraw')}: ${pinName(p)}`}
+                      onClick={() => remove(p)}
+                    >
+                      ×
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </div>
+        </Show>
         <Show when={ui().player.anchorWatched}>
           <div
             class="locked-thread"

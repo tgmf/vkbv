@@ -1,6 +1,7 @@
-// The break alert (06 §6): before an edit lands that would undo watched paid facts or move unique or
-// power pins to the new edge, a bar above the timeline lists them with Confirm and Cancel. Information,
-// not a penalty; not a modal: the rest of the screen stays visible, but the edit waits for the choice.
+// The break alert (06 §6): before an edit lands that would undo watched paid facts, a bar above the
+// timeline lists them with Confirm and Cancel. Information, not a penalty; not a modal: the rest of the
+// screen stays visible, but the edit waits for the choice. Pins left ahead of the new edge are not
+// listed: they wait (M8.4).
 // M8: with assist mode on, forming stories the edit would disrupt, under their own heading (06 §2).
 import { For, Show } from 'solid-js';
 import type { WatchedFact } from '../bridge/protocol';
@@ -27,13 +28,6 @@ export function BreakAlert(props: { game: Game; text: Text }) {
       ? `${time} ${lines.map((l) => props.text(l.text)).join(' ')}`
       : props.text('ui.alert.watched', { time });
   };
-  const pinName = (id: string) => {
-    const p = ui().pending?.after.pins.find((x) => x.id === id);
-    if (!p) return id;
-    return props.text(
-      p.kind === 'card' ? (c().card[p.card]?.nameKey ?? '') : (c().power[p.power]?.nameKey ?? ''),
-    );
-  };
 
   return (
     <Show when={notice()}>
@@ -42,16 +36,6 @@ export function BreakAlert(props: { game: Game; text: Text }) {
           <h2>{props.text('ui.alert.title')}</h2>
           <ul>
             <For each={n().breaks}>{(f) => <li data-testid="break">{what(f)}</li>}</For>
-            <For each={n().moves}>
-              {(m) => (
-                <li data-testid="move">
-                  {props.text('ui.alert.moves', {
-                    name: pinName(m.pin),
-                    time: clockText(c(), m.to),
-                  })}
-                </li>
-              )}
-            </For>
           </ul>
           <Show when={disrupted().length > 0}>
             <h3>{props.text('ui.alert.stories')}</h3>

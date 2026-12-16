@@ -79,7 +79,14 @@ function harness(more: Partial<Tuning> = {}) {
 }
 
 /** A result as `src/sim` returns it: the worker's time is the only difference. */
-const noMs = (r: RecomputeResult): RecomputeResult => ({ ...r, stats: { ...r.stats, ms: 0 } });
+/**
+ * A result without the measurements: the worker's timing (src/sim reads no clock: 0 there) and the
+ * ticks computed (fewer when the re-run replays from a checkpoint).
+ */
+const noMs = (r: RecomputeResult): RecomputeResult => ({
+  ...r,
+  stats: { ...r.stats, ms: 0, msPerTick: 0, ticks: 0 },
+});
 
 describe('the worker host (02 §3)', () => {
   it('answers init with ready, and every request before it with an error', () => {
@@ -118,7 +125,9 @@ describe('the worker host (02 §3)', () => {
     expect(patches.at(-1)?.upTo).toBe(result.edge);
     expect(frames).toEqual(result.frames);
     expect(result.stats.ms).toBeGreaterThan(0);
-    expect(noMs(result)).toEqual(rerunAll(setup, null, req([glow])).result);
+    const direct = rerunAll(setup, null, req([glow])).result;
+    expect(noMs(result)).toEqual(noMs(direct));
+    expect(result.stats.ticks).toBe(direct.stats.ticks);
   });
 
   it('keeps a preview apart until commit; a re-run starts from the committed wave', () => {
@@ -138,7 +147,7 @@ describe('the worker host (02 §3)', () => {
     const pc = h.send(recompute(c, true));
     h.drain();
     const tlC = rerunAll(setup, null, req(c));
-    expect(noMs(h.resultOf(pc))).toEqual(tlC.result);
+    expect(noMs(h.resultOf(pc))).toEqual(noMs(tlC.result));
     const ok = h.send({ kind: 'commit' });
     expect(h.last(ok)).toEqual({ kind: 'ready', reqId: ok });
     const again = h.send({ kind: 'commit' });
@@ -151,7 +160,7 @@ describe('the worker host (02 §3)', () => {
     const pf2 = h.send(recompute(f, true));
     h.drain();
     expect(h.fromOf(pf2)).toBe(90);
-    expect(noMs(h.resultOf(pf2))).toEqual(rerunAll(setup, tlC, req(f)).result);
+    expect(noMs(h.resultOf(pf2))).toEqual(noMs(rerunAll(setup, tlC, req(f)).result));
   });
 
   it('drops a running re-run when a newer one arrives', () => {
@@ -164,7 +173,7 @@ describe('the worker host (02 §3)', () => {
     expect(h.replies(first).length).toBe(seen);
     expect(h.replies(first).every((m) => m.kind === 'rerun')).toBe(true);
     expect(noMs(h.resultOf(second))).toEqual(
-      rerunAll(setup, null, req([glow, rumourAt(40, 2)])).result,
+      noMs(rerunAll(setup, null, req([glow, rumourAt(40, 2)])).result),
     );
   });
 

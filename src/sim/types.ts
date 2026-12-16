@@ -462,6 +462,8 @@ export interface RerunStats {
   localCauses: number;
   wouldLink: WouldLink[];
   ms: number; // the re-run's time, measured by the worker (0 from src/sim, which reads no clock)
+  ticks: number; // the ticks this re-run computed (03 §17: one pass, each tick once)
+  msPerTick: number; // ms ÷ ticks, measured by the worker (0 from src/sim); timing only, never simulated
 }
 
 /** A re-run's result (03 §17): frames for ticks 0..edge, and how the lantern ends. */
@@ -471,6 +473,8 @@ export interface RecomputeResult {
   end: { kind: 'anchor' | 'fray' | 'chapterEnd' | 'limit'; tick: number };
   reopened: WatchedFact[];
   breaks: WatchedFact[]; // the reopened facts that were paid (04 §4)
+  /** Pins whose tick is after the edge, in log order: they wait in the log (03 §17, 2026-12-16). */
+  ahead: PinId[];
   gazeFacts: GazeFact[];
   /** The focus layer's samples for ticks 0..edge (03 §16), built when the re-run ends. */
   samples: TickSamples[];

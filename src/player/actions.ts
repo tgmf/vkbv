@@ -207,7 +207,10 @@ export function usePower(
   return { player };
 }
 
-/** Take a pin off the timeline (04 §3.3): an ordinary card returns to the hand under rule `pinned`. */
+/**
+ * Take a pin off the timeline (04 §3.3), pins ahead of the edge included: an ordinary card returns to
+ * the hand under rule `pinned`.
+ */
 export function withdraw(
   p: PlayerState,
   _view: PlayerView,
@@ -307,45 +310,35 @@ const isPaid = (f: WatchedFact): boolean =>
 /** What the break alert lists before an edit lands (04 §4, 06 §6). */
 export interface PreviewNotice {
   breaks: WatchedFact[]; // paid watched facts that would reopen
-  moves: { pin: PinId; to: number }[]; // unique and power pins the new edge would move
   alert: boolean; // whether the edit waits for Confirm or Cancel
 }
 
-/** The break alert of a preview (04 §4): paid facts that would reopen, and pins that would move. */
-export function previewNotice(p: PlayerState, c: Content, result: RecomputeResult): PreviewNotice {
-  const moves = p.pins
-    .filter((x) => x.tick > result.edge && (x.kind === 'power' || c.card[x.card]?.unique))
-    .map((x) => ({ pin: x.id, to: result.edge }));
-  return { breaks: result.breaks, moves, alert: result.breaks.length > 0 || moves.length > 0 };
-}
+/**
+ * The break alert of a preview (04 §4): paid facts that would reopen. Pins left ahead of the new edge
+ * are not listed: they wait (Tagir, 2026-12-16).
+ */
+export const previewNotice = (result: RecomputeResult): PreviewNotice => ({
+  breaks: result.breaks,
+  alert: result.breaks.length > 0,
+});
 
 /**
- * Commit a previewed edit (04 §4): reopened facts leave `watched` (the unpaid ones' ticks are marked);
- * pins past the new edge leave that stretch: an ordinary card returns to the hand (any rule), a unique
- * card's pin and a power pin move to the edge at no cost; the playhead stays within the edge. Payouts
- * stay paid, and the frontier is unchanged.
+ * Commit a previewed edit (04 §4): reopened facts leave `watched` (the unpaid ones' ticks are marked)
+ * and the playhead stays within the new edge. Every pin stays as the edit left it, pins ahead of the
+ * new edge included (Tagir, 2026-12-16). Payouts stay paid, and the frontier is unchanged.
  */
 export function applyPreview(
   p: PlayerState,
   _view: PlayerView,
-  c: Content,
+  _c: Content,
   { result }: { result: RecomputeResult },
 ): ActionResult {
   const edge = result.edge;
   const gone = result.reopened.map(factKey);
   const unpaid = result.reopened.filter((f) => !isPaid(f)).map((f) => f.tick);
-  const cards = { ...p.cards };
-  const pins: Pin[] = [];
-  for (const x of p.pins) {
-    if (x.tick <= edge) pins.push(x);
-    else if (x.kind === 'power' || c.card[x.card]?.unique) pins.push({ ...x, tick: edge });
-    else cards[x.card] = { zone: 'hand' };
-  }
   return {
     player: {
       ...p,
-      pins: byLog(pins),
-      cards,
       watched: p.watched.filter((f) => !gone.includes(factKey(f))),
       marks: { changedUnwatched: addSorted(p.marks.changedUnwatched, ...unpaid) },
       playhead: Math.min(p.playhead, edge),

@@ -1,13 +1,13 @@
 // The debug panel (06 §10): behind `?debug=1` or the backquote, open from the start in the debug mode
 // `?dev=1` (no teaser, no saving; docs/questions.md M8-1). Tabs: Tuning, Wave, State, Events, Player,
-// Pin sets, Telemetry. Developer-only text, not translated (decisions.md M0).
-import { createSignal, For, Show, untrack } from 'solid-js';
+// Pin sets, Telemetry, Perf (M8.4). Developer-only text, not translated (decisions.md M0).
+import { createSignal, For, onSettled, Show, untrack } from 'solid-js';
 import type { SimClient } from '../../bridge/client';
 import type { Pin } from '../../bridge/protocol';
 import type { Tuning, TuningRow } from '../../content/schemas/tuning';
 import { DEBUG_ACTIONS, type DebugAction } from '../../player/debug';
 import { summarizeSession, type SummaryIds, type Telemetry } from '../../telemetry';
-import type { Game } from '../game';
+import type { Game, PerfAction } from '../game';
 import { EventsTab } from './Events';
 import { useInspect, StateTab, WaveTab } from './Inspect';
 import { TuningTab } from './Tuning';
@@ -29,7 +29,16 @@ export interface DebugProps {
   dev: boolean;
 }
 
-const TABS = ['Tuning', 'Wave', 'State', 'Events', 'Player', 'Pin sets', 'Telemetry'] as const;
+const TABS = [
+  'Tuning',
+  'Wave',
+  'State',
+  'Events',
+  'Player',
+  'Pin sets',
+  'Telemetry',
+  'Perf',
+] as const;
 type Tab = (typeof TABS)[number];
 
 export function DebugPanel(props: DebugProps) {
@@ -82,6 +91,9 @@ export function DebugPanel(props: DebugProps) {
         </Show>
         <Show when={tab() === 'Telemetry'}>
           <TelemetryTab telemetry={props.telemetry} summaryIds={props.summaryIds} />
+        </Show>
+        <Show when={tab() === 'Perf'}>
+          <PerfTab game={props.game} />
         </Show>
       </div>
     </aside>
@@ -258,6 +270,97 @@ function TelemetryTab(props: { telemetry: Telemetry; summaryIds: () => SummaryId
           )
           .join('\n')}
       </pre>
+    </div>
+  );
+}
+
+const EDITS = ['card', 'power', 'withdraw', 'move'];
+const PERF_REFRESH_MS = 500;
+const ms = (x: number | null) => (x === null ? '–' : x.toFixed(1));
+const pct = (xs: readonly number[], q: number) =>
+  xs.length === 0 ? null : ([...xs].sort((a, b) => a - b)[Math.floor(q * (xs.length - 1))] ?? null);
+
+/**
+ * The Perf tab (06 §10, M8.4): the last 20 actions with the re-runs they sent and what those cost, the
+ * last 100 observes, and a warning when an action sent more than one `recompute` or the time per tick
+ * grew by more than 1.5× since the first edit. Read from the controller twice a second.
+ */
+function PerfTab(props: { game: Game }) {
+  const [perf, setPerf] = createSignal(untrack(() => props.game.perf()), { equals: false });
+  onSettled(() => {
+    const id = setInterval(() => setPerf(props.game.perf()), PERF_REFRESH_MS);
+    return () => clearInterval(id);
+  });
+  const edits = () => perf().actions.filter((a) => EDITS.includes(a.kind) && a.msPerTick !== null);
+  const warnings = () => {
+    const out: string[] = [];
+    for (const a of perf().actions)
+      if (a.requests > 1) out.push(`${a.kind} at tick ${a.tick} sent ${a.requests} recompute requests`);
+    const e = edits();
+    const first = e[0]?.msPerTick ?? null;
+    const last = e[e.length - 1]?.msPerTick ?? null;
+    if (first !== null && last !== null && first > 0 && last > 1.5 * first)
+      out.push(`time per tick grew from ${ms(first)} to ${ms(last)} ms since the first edit`);
+    return out;
+  };
+  const row = (a: PerfAction) => [
+    a.kind,
+    a.tick,
+    a.requests,
+    a.ticks ?? '–',
+    ms(a.workerMs),
+    ms(a.msPerTick),
+    ms(a.firstMs),
+    a.patches,
+    `${ms(a.patchMs)} / ${ms(a.patchMaxMs)}`,
+    `${ms(a.copyMs)} / ${ms(a.syncMs)}`,
+    `${ms(a.frameMs)} / ${ms(a.renderMs)} / ${ms(a.frameMaxMs)} (${a.frames})`,
+  ];
+  return (
+    <div>
+      <For each={warnings()}>
+        {(w) => (
+          <p class="error" data-testid="perf-warning">
+            {w}
+          </p>
+        )}
+      </For>
+      <p data-testid="perf-observes">
+        observes (last {perf().observes.length}): median {ms(pct(perf().observes, 0.5))} ms, 90th
+        percentile {ms(pct(perf().observes, 0.9))} ms
+      </p>
+      <table data-testid="perf-actions">
+        <thead>
+          <tr>
+            <For
+              each={[
+                'action',
+                'tick',
+                'recompute',
+                'ticks',
+                'worker ms',
+                'ms/tick',
+                'first ms',
+                'patches',
+                'patch ms (sum / max)',
+                'copy / sync ms',
+                'frames ms (sum / render / max)',
+              ]}
+            >
+              {(h) => <th scope="col">{h}</th>}
+            </For>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={[...perf().actions].reverse()}>
+            {(a) => (
+              <tr data-testid="perf-action" data-perf={JSON.stringify(a)}>
+                <For each={row(a)}>{(v) => <td class="value">{v}</td>}</For>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </table>
     </div>
   );
 }

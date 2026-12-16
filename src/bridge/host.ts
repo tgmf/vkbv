@@ -85,7 +85,10 @@ export function createHost(files: HostFiles, deps: HostDeps): Host {
           flush();
           job = null;
           const timeline = r.value;
-          timeline.result.stats.ms = Math.round(deps.now() - t0);
+          const stats = timeline.result.stats;
+          stats.ms = Math.round(deps.now() - t0);
+          // timing only (07 §4), to a tenth of a ms; nothing simulated reads it
+          stats.msPerTick = Math.round((10 * stats.ms) / Math.max(1, stats.ticks)) / 10;
           if (msg.preview) preview = timeline;
           else current = timeline;
           post({ kind: 'result', reqId: msg.reqId, result: timeline.result });

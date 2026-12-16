@@ -53,6 +53,19 @@ export type Request = MainToWorker extends infer M
     : never
   : never;
 
+/**
+ * The typed client the UI sends requests through (client.ts makes it over the worker). Its type lives
+ * here, with the messages, so code that only holds a client (the controller, its tests in Node) does
+ * not depend on the worker.
+ */
+export interface SimClient {
+  request(
+    msg: Request,
+    onRerun?: (patch: Extract<WorkerToMain, { kind: 'rerun' }>) => void,
+  ): Promise<WorkerToMain>;
+  dispose(): void;
+}
+
 export type WorkerToMain =
   | { kind: 'ready'; reqId: number }
   | { kind: 'vetted'; reqId: number; seed: number }

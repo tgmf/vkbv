@@ -85,15 +85,12 @@ export function driver(
         return {};
       }
       const preview = recompute(r.player, true);
-      const notice = previewNotice(r.player, c, preview);
+      const notice = previewNotice(preview);
       const committed = applyPreview(r.player, d.view, c, { result: preview }).player;
       const ok = request({ kind: 'commit' });
       if (ok.kind !== 'ready') throw new Error(JSON.stringify(ok));
       d.player = committed;
       d.view = preview;
-      // pins the new edge moved: the committed timeline is re-run with them (decisions.md, M3)
-      if (canonicalJson(committed.pins) !== canonicalJson(r.player.pins))
-        d.view = recompute(committed, false);
       return { notice, preview };
     },
     playTo: (tick) => {
