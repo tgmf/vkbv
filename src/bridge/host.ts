@@ -240,17 +240,18 @@ export function createHost(files: HostFiles, deps: HostDeps): Host {
           return fail(msg.reqId, `tick ${msg.tick} is past the lantern edge ${edge}`);
         const fact = tl.views[msg.tick]?.[msg.cat];
         if (!fact) return fail(msg.reqId, `no watched fact of ${msg.cat} at ${msg.tick}`);
-        let next = tl;
+        // the fact joins the timeline's watched facts, so the next edit does not take it for one (and a
+        // fray reached now lists it among its causes)
+        const watched = tl.watched.some((f) => f.tick === fact.tick && f.cat === fact.cat)
+          ? tl.watched
+          : [...tl.watched, fact].sort((a, b) => a.tick - b.tick || (a.cat < b.cat ? -1 : 1));
+        let next: Timeline = { ...tl, watched };
         if (msg.tick === edge) {
-          const ext = extendEdge(setupOf(c, tl.seed), tl);
+          const ext = extendEdge(setupOf(c, tl.seed), next);
           if (!ext) return fail(msg.reqId, `the timeline ends at ${edge}`);
           next = ext;
         }
-        // the fact joins the timeline's watched facts, so the next edit does not take it for one
-        const watched = next.watched.some((f) => f.tick === fact.tick && f.cat === fact.cat)
-          ? next.watched
-          : [...next.watched, fact].sort((a, b) => a.tick - b.tick || (a.cat < b.cat ? -1 : 1));
-        current = { ...next, watched };
+        current = next;
         const r = current.result;
         const frames = { from: edge + 1, frames: r.frames.slice(edge + 1) };
         let from = 0;
@@ -266,6 +267,7 @@ export function createHost(files: HostFiles, deps: HostDeps): Host {
           gazeFacts,
           edge: r.edge,
           end: r.end,
+          frayCauses: r.frayCauses,
         });
       }
       default: {

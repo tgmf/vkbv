@@ -5,7 +5,8 @@
 // fizzled. Pins ahead of the lantern edge wait in a dimmed stack at the bar's right end (M8.4). Edit
 // feedback (06 §6): pulsing dots, the ripple, the end animating, pins sliding into the stack.
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
-import type { Pin } from '../bridge/protocol';
+import type { FrayCause, Pin } from '../bridge/protocol';
+import type { Requirement } from '../content/schemas/chapter';
 import { movePin, withdraw } from '../player/actions';
 import { clickable, shuttleTps } from '../player/playback';
 import { isUnique, pinStatus } from '../player/targets';
@@ -176,6 +177,37 @@ export function Timeline(props: { game: Game; text: Text }) {
   const fwd = () => ui().shuttle.dir === 'fwd';
   const speed = () => shuttleTps(c(), ui().shuttle);
   const frayed = () => ui().end.kind === 'fray' && ui().streamedUpTo === null;
+  /** The fray's causes (03 §16.1, 06 §3), once the playhead has reached the fray. */
+  const causes = () => (frayed() && ui().frayMarks ? ui().view.frayCauses : []);
+  const marked = () => causes().filter((x) => x.tick !== null);
+  const never = () => causes().filter((x) => x.tick === null);
+  /** A requirement item's label: its facts' labels, joined by "or" for `any` and "and" for `all`. */
+  // QUESTION(M8.4-1): one key per fact; an `any` item joins its facts' labels
+  const itemLabel = (r: Requirement | undefined): string => {
+    if (!r) return '';
+    if ('fact' in r) return props.text(`ui.fray.cause.${r.fact}`);
+    const parts = ('any' in r ? r.any : r.all).map(itemLabel);
+    const key = 'any' in r ? 'ui.fray.or' : 'ui.fray.and';
+    return parts.reduce((a, b) => props.text(key, { a, b }));
+  };
+  const items = () => {
+    const r = c().anchor.requirements;
+    return 'all' in r ? r.all : [r];
+  };
+  const causeLabel = (x: FrayCause) => itemLabel(items()[x.item]);
+  /** What the player did near a cause's tick: its pins, and the lines watched there. */
+  const nearby = (x: FrayCause): { key: string; text: string }[] => [
+    ...x.pins.flatMap((p) => {
+      const pin = allPins().find((q) => q.id === p.id);
+      return pin ? [{ key: `pin-${p.id}`, text: label(pin) }] : [];
+    }),
+    ...x.watched.flatMap((f) =>
+      (ui().view.frames[f.tick]?.lines ?? []).map((l, i) => ({
+        key: `line-${f.tick}-${i}`,
+        text: `${clockText(c(), f.tick)} ${props.text(l.text)}`,
+      })),
+    ),
+  ];
   const fb = () => ui().feedback;
   const ripple = () => {
     const p = ui().pending;
@@ -427,11 +459,7 @@ export function Timeline(props: { game: Game; text: Text }) {
               const shown = () => hovered() === p.id || focused() === p.id || drag()?.id === p.id;
               return (
                 <g
-                  class={[
-                    'pin',
-                    fill(p),
-                    { unique: unique(p) },
-                  ]}
+                  class={['pin', fill(p), { unique: unique(p) }]}
                   data-testid={`pin-${p.id}`}
                   data-tick={p.tick}
                   data-fill={fill(p)}
@@ -509,6 +537,41 @@ export function Timeline(props: { game: Game; text: Text }) {
             }}
           </For>
         </svg>
+        <For each={marked()}>
+          {(cause) => (
+            <div
+              class="fray-cause"
+              data-testid={`fray-cause-${cause.item}`}
+              data-tick={cause.tick}
+              tabindex="0"
+              role="group"
+              aria-label={props.text('ui.fray.closest', { what: causeLabel(cause) })}
+              style={{ left: `${x(cause.tick ?? 0) - 6}px`, top: `${Y.weather - 8}px` }}
+            >
+              <span class="mark" aria-hidden="true" />
+              <div class="list">
+                <strong>{props.text('ui.fray.closest', { what: causeLabel(cause) })}</strong>
+                <span>{clockText(c(), cause.tick ?? 0)}</span>
+                <ul>
+                  <For each={nearby(cause)}>{(n) => <li data-testid={n.key}>{n.text}</li>}</For>
+                </ul>
+              </div>
+            </div>
+          )}
+        </For>
+        <Show when={never().length > 0}>
+          <div
+            class="fray-never"
+            data-testid="fray-never"
+            data-count={never().length}
+            style={{
+              right: `${Math.max(0, width() - x(ui().end.tick) + 4)}px`,
+              top: `${Y.bottom + 2}px`,
+            }}
+          >
+            {props.text('ui.fray.never', { what: never().map(causeLabel).join('; ') })}
+          </div>
+        </Show>
         <Show when={ahead().length > 0}>
           <div
             class={['ahead', { arrive: (fb()?.ahead.length ?? 0) > 0 }]}

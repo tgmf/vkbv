@@ -39,6 +39,7 @@ export type MainToWorker =
 export type {
   Frame,
   FrameLine,
+  FrayCause,
   Pin,
   RecomputeResult,
   RerunStats,
@@ -86,6 +87,7 @@ export type WorkerToMain =
       gazeFacts: GazeFact[];
       edge: number;
       end: RecomputeResult['end'];
+      frayCauses: RecomputeResult['frayCauses'];
     }
   | { kind: 'history'; reqId: number; state: SimState; events: SimEvent[] }
   | { kind: 'inspected'; reqId: number; view: InspectView }

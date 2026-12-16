@@ -972,4 +972,31 @@ result lists, for each anchor requirement that does not hold, the tick where it 
 pins and watched lines near it, and the timeline marks those ticks. Derived from frames; nothing extra is
 simulated.
 
+## M8.4-1 — A fray cause's label for an `any` requirement item            (status: open)
+Where: `03` §16.1; `06` §3 ("labelled with its requirement item"); the brief's item 7 (`ui.fray.cause.<fact>` "for each
+requirement fact"); `src/ui/Timeline.tsx`, marked `QUESTION(M8.4-1)`
+Question: a fray cause is a requirement item, but two of Chapter 1's items are `any` of two facts (the steps or
+the sea; the chain or the tide), and the brief asks for one key per fact.
+Options seen: (a) one key per fact (nine), and an `any` item shows its facts' labels joined by
+`ui.fray.or` ("Marti taking the steps or Marti wandering to the sea"); (b) one key per item (seven), named by the
+item's first fact; (c) for an `any` item, name only the fact that came closest (the frames hold the item's
+probability, not each fact's, so this needs more in the frame).
+Chosen for now: (a).
+Answer:
+
+## M8.4-2 — Fray causes for Marti's requirements            (status: open)
+Where: `03` §16.1; `06` §3; `src/sim/fray.ts`
+Question: a fray cause's tick is where the item's probability was highest. Marti is always live (the lantern),
+so a requirement about him (`martiOut`, `martiOnBeach`, ...) is 0 or 1 000 000 at every tick: it either held
+(then it is no cause) or was "never close". Only fog facts (Rokko's) get a tick. Measured on `late_lure`, golden
+seed 1 (vetted 49598663), fray at 1075: `martiOut`, `martiOutInRain`, the steps or the sea, `martiOnBeach`, the
+chain or the tide and `anchor.meeting` are never close; `rokkoUnderBoat` is closest at 1075 itself (953 915 ppm),
+no pins within 30 ticks. So the timeline gets one mark, at the fray, and "Never close: ..." lists six items;
+nothing points back to the late lure.
+Options seen: (a) as specified (built); (b) for an item the lantern decides, mark the last tick the item
+before it in the tree held (where the chain of requirements stopped), with the pins near it; (c) mark the
+pins that fizzled or fired without effect before the fray.
+Chosen for now: (a).
+Answer:
+
 <!-- Gate notes and answers go above this line. -->

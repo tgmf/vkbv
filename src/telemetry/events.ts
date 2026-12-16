@@ -27,7 +27,7 @@ export interface EventProps {
   break_alert: { count: number; confirmed: boolean };
   reopened: { paid: number; unpaid: number };
   scroll_back: { fromTick: number; toTick: number };
-  fray_seen: { tick: number };
+  fray_seen: { tick: number; causes: number; neverClose: number };
   hint_shown: { id: string };
   story_watched: { state: string; tick: number };
   recompute: { ms: number; ticks: number; cases: number; live: number };

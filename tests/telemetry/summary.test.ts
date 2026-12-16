@@ -77,7 +77,7 @@ function playSession(): Telemetry {
     behindLimit: true,
   });
   a.at(211_000, 'recompute', { ms: 120, ticks: 200, cases: 3, live: 2 });
-  a.at(300_000, 'fray_seen', { tick: 1080 });
+  a.at(300_000, 'fray_seen', { tick: 1080, causes: 2, neverClose: 1 });
   a.at(400_000, 'power_used', { power: 'lure', tick: 715, place: 'flat.door' });
   a.at(401_000, 'recompute', { ms: 60, ticks: 30, cases: 2, live: 1 });
   a.at(500_000, 'pin_moved', { kind: 'card', fromTick: 100, toTick: 90 });
@@ -174,7 +174,7 @@ describe('the telemetry buffer', () => {
     const storage = fakeStorage();
     scripted(storage, 'a').at(5, 'hint_shown', { id: 'watch' });
     const second = scripted(storage, 'b');
-    second.at(7, 'fray_seen', { tick: 3 });
+    second.at(7, 'fray_seen', { tick: 3, causes: 0, neverClose: 0 });
     expect(second.tel.events().map((e) => [e.session, e.n, e.name])).toEqual([
       ['a', 0, 'hint_shown'],
       ['b', 0, 'fray_seen'],
@@ -211,11 +211,11 @@ describe('the telemetry buffer', () => {
       remote: { url: 'u', send: (_u, b) => (sent.push(b), true) },
       remoteOn: () => on,
     });
-    for (let i = 0; i < 30; i++) tel.track('fray_seen', { tick: i });
+    for (let i = 0; i < 30; i++) tel.track('fray_seen', { tick: i, causes: 0, neverClose: 0 });
     tel.flush();
     expect(sent).toEqual([]);
     on = true;
-    tel.track('fray_seen', { tick: 99 });
+    tel.track('fray_seen', { tick: 99, causes: 0, neverClose: 0 });
     tel.flush();
     expect(sent).toHaveLength(1);
   });

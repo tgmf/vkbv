@@ -6,6 +6,7 @@ import { projectToEnd, type Projection } from './backward';
 import { pointMass, type Fog, type FogSetup } from './fog';
 import { INACTIVE, setFact } from './fog-quantities';
 import { frameOf, progressOf, requirementChances } from './frames';
+import { frayCauses } from './fray';
 import { sortPins } from './history';
 import { advance, initialWave, type StepHooks, type Wave } from './lantern';
 import { PPM } from './math';
@@ -328,6 +329,7 @@ export function* rerun(
       reopened,
       breaks,
       ahead: aheadOf(pins, edge),
+      frayCauses: end.kind === 'fray' ? frayCauses(c, frames, pins, watched, end.tick) : [],
       gazeFacts: edgeWave.gazeFacts,
       samples: samplesOf(setup, frames, trace),
       stats,
@@ -409,6 +411,7 @@ export function extendEdge(setup: FogSetup, tl: Timeline): Timeline | null {
       edge: t,
       end,
       ahead: aheadOf(tl.pins, t),
+      frayCauses: end.kind === 'fray' ? frayCauses(c, frames, tl.pins, tl.watched, end.tick) : [],
       gazeFacts: w.gazeFacts,
       stats: {
         ...r.stats,

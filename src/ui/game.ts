@@ -8,6 +8,7 @@
 import { createStore, markRaw } from 'solid-js';
 import type {
   Frame,
+  FrayCause,
   Pin,
   RecomputeResult,
   SimClient,
@@ -100,6 +101,8 @@ export interface View extends PlayerView {
   /** The last re-run's debug numbers and reopened facts (06 §10, the Wave tab); null before one. */
   stats: RerunStats | null;
   reopened: WatchedFact[];
+  /** Where a frayed timeline came closest to each requirement it missed (03 §16.1). */
+  frayCauses: FrayCause[];
 }
 
 /** A line shown as a speech bubble (06 §2), its text key not yet through t(). */
@@ -297,6 +300,9 @@ export interface UiState {
   /** The tuning the game runs with (the debug panel's Tuning tab). */
   tuning: Tuning;
   strainRunning: boolean;
+  /** The fray's cause marks show: from when the playhead first reaches a fray until the timeline no
+   * longer ends at one (06 §3). */
+  frayMarks: boolean;
 }
 
 const emptyView = (): View => ({
@@ -308,6 +314,7 @@ const emptyView = (): View => ({
   streamedUpTo: null,
   stats: null,
   reopened: [],
+  frayCauses: [],
 });
 
 const viewOf = (r: RecomputeResult): View => ({
@@ -319,6 +326,7 @@ const viewOf = (r: RecomputeResult): View => ({
   streamedUpTo: null,
   stats: r.stats,
   reopened: r.reopened,
+  frayCauses: r.frayCauses,
 });
 
 const BEHIND_TICKS = 30; // `card_played.behindLimit`, `scroll_back` (07 §6)
@@ -393,6 +401,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
   let maxPlayed = 0; // the highest tick ever played through (`behindLimit`)
   let back: { from: number; to: number } | null = null; // a backward move under way (`scroll_back`)
   let wasAtFray = false;
+  let frayMarks = false;
   let hadAnchor = false;
   let strainRunning = false;
   // the Perf tab (06 §10)
@@ -455,6 +464,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     seen: [],
     tuning: markRaw(c.tuning),
     strainRunning: false,
+    frayMarks: false,
   });
   const sync = () => {
     const targets = targetsNow();
@@ -497,6 +507,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
       d.seen = markRaw(seen);
       d.tuning = markRaw(c.tuning);
       d.strainRunning = strainRunning;
+      d.frayMarks = frayMarks;
     });
   };
 
@@ -1058,6 +1069,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
         edge: reply.edge,
         end: reply.end,
         gazeFacts: [...view.gazeFacts, ...reply.gazeFacts],
+        frayCauses: reply.frayCauses,
       };
       spanTo(view.edge, until, false);
     }
@@ -1249,8 +1261,18 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
       else if (back && player.playhead > back.to) flushBack();
       const atFray =
         view.end.kind === 'fray' && view.streamedUpTo === null && player.playhead === view.edge;
-      if (atFray && !wasAtFray) track('fray_seen', { tick: player.playhead });
+      if (atFray && !wasAtFray)
+        track('fray_seen', {
+          tick: player.playhead,
+          causes: view.frayCauses.filter((x) => x.tick !== null).length,
+          neverClose: view.frayCauses.filter((x) => x.tick === null).length,
+        });
       wasAtFray = atFray;
+      const marks = atFray || (frayMarks && view.end.kind === 'fray');
+      if (marks !== frayMarks && view.streamedUpTo === null) {
+        frayMarks = marks;
+        sync();
+      }
       // M7: what the hints read, the hints, the end screen, saving during playback
       if (player.playhead < lastHead) ticksAfterBack ??= 0;
       else if (ticksAfterBack !== null) ticksAfterBack += player.playhead - lastHead;
