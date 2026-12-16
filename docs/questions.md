@@ -972,7 +972,7 @@ result lists, for each anchor requirement that does not hold, the tick where it 
 pins and watched lines near it, and the timeline marks those ticks. Derived from frames; nothing extra is
 simulated.
 
-## M8.4-1 — A fray cause's label for an `any` requirement item            (status: open)
+## M8.4-1 — A fray cause's label for an `any` requirement item            (status: moot, Q-1216-6)
 Where: `03` §16.1; `06` §3 ("labelled with its requirement item"); the brief's item 7 (`ui.fray.cause.<fact>` "for each
 requirement fact"); `src/ui/Timeline.tsx`, marked `QUESTION(M8.4-1)`
 Question: a fray cause is a requirement item, but two of Chapter 1's items are `any` of two facts (the steps or
@@ -982,9 +982,9 @@ Options seen: (a) one key per fact (nine), and an `any` item shows its facts' la
 item's first fact; (c) for an `any` item, name only the fact that came closest (the frames hold the item's
 probability, not each fact's, so this needs more in the frame).
 Chosen for now: (a).
-Answer:
+Answer: moot. Tagir, 2026-12-16 (Q-1216-6): no fray, so no fray causes; M8.4.1 removes them.
 
-## M8.4-2 — Fray causes for Marti's requirements            (status: open)
+## M8.4-2 — Fray causes for Marti's requirements            (status: moot, Q-1216-6)
 Where: `03` §16.1; `06` §3; `src/sim/fray.ts`
 Question: a fray cause's tick is where the item's probability was highest. Marti is always live (the lantern),
 so a requirement about him (`martiOut`, `martiOnBeach`, ...) is 0 or 1 000 000 at every tick: it either held
@@ -997,6 +997,33 @@ Options seen: (a) as specified (built); (b) for an item the lantern decides, mar
 before it in the tree held (where the chain of requirements stopped), with the pins near it; (c) mark the
 pins that fizzled or fired without effect before the fray.
 Chosen for now: (a).
-Answer:
+Answer: moot. Tagir, 2026-12-16 (Q-1216-6): no fray, so no fray causes; M8.4.1 removes them.
+
+## Q-1216-6 — No fray, open days, two kinds of rain, Rokko leaves            (status: answered, spec updated)
+Where: `01` §1, §3; `03` §2, §5, §6, §7, §9.3, §11, §12, §13.1, §14, §16, §17, §18; `04` §1, §2, §6, §9;
+`05` §1, §2, §4, §5.2, §5.3; `06` §3, §7; `07` §5, §6; `docs/playtest-kit.md`; the glossary; Chapter 1's
+`world.json`, `anchor.json`, `storylets.json`, `detectors.json`, `objects.json`; `tuning.runs`
+Answer: Tagir, 2026-12-16, after M8.4:
+1. The player does not need to know whether the anchor is still reachable. They find out when they get
+   there. The fray goes: no `fraysIf`, no fog odds path (`frayBelowPpm`), no timeline ending at a fray, no
+   broken bar end, no fray causes, no fray hint. "Playing on past a dead end without knowing is the
+   game loop." Players may also just watch other storylets or let the cats do whatever they do.
+2. Playback just keeps going: no end of the day. Days repeat; cats do whatever the simulation allows
+   (work, sleep, tea when it is dry). A timeline ends only at the anchor's end. Re-runs stop at the
+   frontier limit; if the new timeline has not got back to the story limit by the furthest tick ever
+   played (`frontier.played`), that tick ends what the re-run precomputes (Claude's call). Tagir:
+   "we can skip till frontier but after that playback should just continue": the limit only ends the
+   skippable stretch; live playback goes on past it. Offline
+   runs stop at `runs.horizonTicks` (1 440, one day: Claude's choice, since Chapter 1's meeting needs day
+   1's rain).
+3. Rain can be authored (a day and a window) or a hazard. Hazard rain follows the chapter's minimum dry
+   spell: in Chapter 1 at least 48 game hours. The hazard's rates are placeholders.
+4. Once the boat sails, Rokko is removed from the scenario ("if he somehow survives and gets back home he
+   will 100% not want to go in the sea ever again"): a new effect `leave`, used by
+   `rokko_morning.sails`. The upturned boat is no longer visible once it has sailed.
+5. Chapter 1's hint for it (`boat_gone`) shows when Marti first stands on the beach after the boat sailed
+   (detector `boat_gone_seen`). It describes the mechanic, not the story: "You can always go back and
+   change something earlier."
+Built in: `docs/milestones/M8.4.1-no-fray-open-days.md`.
 
 <!-- Gate notes and answers go above this line. -->

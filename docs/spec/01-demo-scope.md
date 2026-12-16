@@ -13,8 +13,10 @@ A single-page browser game, playable in 15 to 25 minutes on first try. Chapter 1
   road crew and the townscats of the test slice.
 - **Goal (the anchor):** Marti meets Rokko under the upturned boat on the beach while
   it rains. Rokko waits there until, a couple of hours after the rain stops, he takes
-  the boat out to sea; the player has to get Marti there before that. Left alone, Marti
-  never leaves his flat and the timeline frays when the boat leaves (Tagir, 2026-11-23).
+  the boat out to sea and leaves the story for good; the meeting has to happen before
+  that. Left alone, Marti never leaves his flat. Nothing ends the day: time goes on,
+  day after day, until the anchor is watched, and the player finds out what happened by
+  watching (Tagir, 2026-12-16, `docs/questions.md` Q-1216-6).
 - **The world is a wave.** Everything not yet watched is drawn as ghosts. Marti and
   the cats he perceives form the **lantern**, simulated tick by tick; everything else
   is the **fog**, computed as probabilities (`03` §13). Only what Marti perceives
@@ -66,15 +68,17 @@ everything below must emerge from the rules in `03` to `05`.
 3. The player inspects the five objects in the flat and gets five cards, tries some on
    Marti. Little happens, but the charge payouts start to grow.
 4. The player plays on, faster. Around 17:00 it rains; around 22:00 it stops, and a
-   couple of hours later, near midnight, Rokko takes the boat out to sea and the timeline
-   frays.
+   couple of hours later, near midnight, Rokko takes the boat out to sea, unseen. The night
+   and the next day go on; nothing tells the player the meeting is gone. The scroll hint
+   (`06` §7) has long since shown how to go back.
 5. The rain's start made the lure affordable. The player scrolls back and places it at
    the front door; the day re-runs up to the new story and stops. Playing on, Marti goes
    to the door and turns back. The player learns to prime him (an empty kettle, light
    pockets, a strong question itch) and tries again. Marti steps out.
 6. He walks his usual way toward the tea shop and the town is revealed. The road is
    open: either the shop is open and he settles in with tea, or it closed early and he
-   may wander to the sea. Usually the timeline still frays.
+   may wander to the sea. If he reaches the beach after the boat has sailed, he finds it
+   empty (the `boat_gone` hint, `06` §7).
 7. The player scrolls back to the morning, now able to pin cards on the roadworks, and
    finds the crew there as ghosts. Cards on the crew and the place work well. If the
    crew falls far enough behind, the rain stops them and the trench stays open.
@@ -132,4 +136,4 @@ Code names that differ from the prose words:
 | frontier limit | `frontierLimit` |
 | lantern edge | `lanternEdge` (a re-run result's `edge`) |
 | re-run | `rerun` |
-| fray | `end.kind === 'fray'` |
+| the anchor's end | `end.kind === 'anchor'` (there is no fray, Q-1216-6) |

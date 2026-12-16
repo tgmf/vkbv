@@ -24,8 +24,8 @@ If the content seems wrong or unbalanced, measure it (§5), report it in
 | `cards.json` | The 6-card demo deck (`demo: true`) plus 3 test cards (`demo: false`) |
 | `powers.json` | Lure (100 charge) and Gaze (40 charge, 6 m, 5 ticks) |
 | `storylets.json` | 16 storylets: 8 required, 2 special-effect ones, 6 chaos |
-| `detectors.json` | 7 patterns: soaked, near miss, waited under the awning, streets empty, and others |
-| `anchor.json` | Requirement tree with weights summing to 100; frays when Rokko takes the boat out to sea (a couple of hours after the rain stops) before the meeting. Content to change: `docs/questions.md` M2-18 |
+| `detectors.json` | 8 patterns: soaked, near miss, waited under the awning, streets empty, the boat sailing, Marti on the beach after it sailed (`boat_gone_seen`, 2026-12-16), and others |
+| `anchor.json` | Requirement tree with weights summing to 100. No `fraysIf` since 2026-12-16 (Q-1216-6): when Rokko takes the boat out to sea he leaves the story (`rokko_morning.sails`: `leave`) |
 | `economy.json` | Charge payouts per storylet state and per detector; the charge floor at rain start; cards from exploring |
 | `text/en.json`, `text/ru.json` | Every content text key in both languages |
 
@@ -44,7 +44,8 @@ content now.
 | --- | --- | --- |
 | `world.json` → `perception` | `"openWindowSightPerMille": 0` | `03` §4 needs a sight multiplier for open windows; 0 keeps the town unseen from the flat |
 | `powers.json` → lure | `"availableWhen": { "fact": "rainStarted" }` | the lure is available only once it rains (`04` §3.2; Tagir, 2026-11-23) |
-| `world.json`, `storylets.json`, `detectors.json`, `anchor.json` | rain around 17:00–22:00, the day to 00:40, the boat leaving 120 dry ticks after the rain (`boat_sails`), Rokko sailing with it, roadwork 1740 | Tagir, 2026-11-23 (`docs/questions.md` M2-18) |
+| `world.json`, `storylets.json`, `detectors.json`, `anchor.json` | rain around 17:00–22:00, the boat leaving 120 dry ticks after the rain (`boat_sails`), Rokko sailing with it, roadwork 1740 | Tagir, 2026-11-23 (`docs/questions.md` M2-18) |
+| `world.json` → `weather`, `ticks`; `anchor.json`; `storylets.json` → `rokko_morning.sails`; `detectors.json` → `boat_gone_seen`; `objects.json` → `upturned_boat` | day 1's rain authored as before; hazard rain after at least 2 880 dry ticks (48 game hours), rates placeholder; `ticks` removed (no end of the day); no `fraysIf`; Rokko `leave`s when the boat sails; Marti on the beach after it sailed sets `boatGoneSeen`; the upturned boat is not visible once it has sailed | (Tagir, 2026-12-16, `docs/questions.md` Q-1216-6) |
 
 ## 3. Keys the engine reads differently or not at all
 
@@ -82,7 +83,6 @@ have **not** been checked against a model of this content; M4 measures them.
 | `fog.maxLinks` | 2 | links besides the weather (`03` §13.5) |
 | `fog.linkFloorPpm` | 50000 | a lasting meeting effect becomes a link above this, about 5% |
 | `fog.contributors` | 4 | contributor heap size per fact, flag and `heard` |
-| `fog.frayBelowPpm` | 1000 | the lantern, and a projection, fray below this chance of reaching the anchor (`03` §16) |
 | `fog.exactTolerancePpm` | 20000 | tiny-world exactness test (`03` §18) |
 | `fog.ppmQuantum` | 50000 | fog probabilities in decision keys are rounded down to this (`03` §8.2) |
 | `fog.counterByChain` | true | chain states and race storylets' states carry the work their mass did (`03` §13.6; adopted 2026-11-25, M2-8) |
@@ -109,6 +109,7 @@ have **not** been checked against a model of this content; M4 measures them.
 | `player.observeMaxTps` | 16 | forward at up to this speed is playback and observes; faster behind the edge is a scrub |
 | `timeline.minSpanTicks` | 36 | the bar spans at least this many ticks; past it, it rescales to keep the lantern edge on the right (`06` §3) |
 | `end.afterAnchorTicks` | 15 | ticks shown after the meeting |
+| `runs.horizonTicks` | 1440 | where offline runs, single histories and projections stop when the anchor is not reached: one day (`03` §2, §13.1; Q-1216-6) |
 | `render.focusLayerHz` | 3 | `06` §2; at most 3 |
 | `render.focusSamples` | 8 | coherent trajectories offered to the focus layer (`03` §16) |
 | `render.displayBudget` | 24 | most cat markers drawn at rest (`06` §2) |
@@ -167,7 +168,7 @@ Measured over seeds 1 to 50, with the vetted seed, one whole-day run per seed (`
 §13.1: Marti live from tick 0, every other cat in the fog; Tagir, 2026-11-23). An event's
 probability is its chance by the end of the run, raw (conditioning off) unless stated,
 averaged over the seeds; for Marti's own events that is the share of seeds whose run has
-them. "Frays" is the lantern's fray (`03` §16).
+them. Since Q-1216-6 there is no fray: B6 and B7 read "reaches the anchor within the run" instead.
 
 | Id | Property | Kind |
 | --- | --- | --- |
@@ -176,8 +177,8 @@ them. "Frays" is the lantern's fray (`03` §16).
 | B3 | `lure_one_prime`: P(`martiOut` by 19:00) ≤ 35% | balance |
 | B4 | `lure_primed`: P(`martiOut` by 19:00) ≥ 60% | balance |
 | B5 | Over the non-empty subsets of {`tea_break@town.roadworks@180`, `box@town.roadworks@200`, `sudden_flea@gavrila@220`, `something_shiny@town.roadworks@240`}, added to `lure_primed`: no single pin gives P(`roadBlocked` at rain start) ≥ 50%; at least 3 subsets do | balance |
-| B6 | `road_tea`, `road_box`, `road_both`: the timeline does not fray on at least 45 of 50 seeds | balance |
-| B7 | `late_lure` frays on at least 45 of 50 seeds (the window closes) | balance |
+| B6 | `road_tea`, `road_box`, `road_both`: the run reaches the anchor on at least 45 of 50 seeds | balance |
+| B7 | `late_lure` does not reach the anchor on at least 45 of 50 seeds (the boat has sailed) | balance |
 | B8 | `cards_on_marti`: the direct `teaCraving` shift from `tea_break` is exactly +45 (300 × 15%); the `questionItch` shift from `something_shiny` is exactly +18 | structural, a test from M2 |
 | B9 | Calibration (`07` §3) | structural: `npm run calibrate` from M2; its quick run is in `npm run check` since M4 (`docs/questions.md` M2-23) |
 
@@ -199,7 +200,8 @@ check`:
 
 ### 5.3 Golden playbacks
 
-For each pin set and seeds 1, 2, 3: a **headless playback** from tick 0 to the end,
+For each pin set and seeds 1, 2, 3: a **headless playback** from tick 0 to the anchor's end or
+`tuning.runs.horizonTicks`,
 observing every tick with Marti followed (`03` §15.2), recorded as
 `tests/golden/<name>.s<seed>.expected.json` (`07` §2). These are alarms for
 unintended behaviour changes, not proof of balance.

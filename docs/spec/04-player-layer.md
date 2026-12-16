@@ -9,7 +9,7 @@ results through the bridge, and turns what is watched into rewards.
 
 ```ts
 interface PlayerState {
-  v: 3;                                 // 3 since 2026-12-16 (afterglow)
+  v: 4;                                 // 3: afterglow (M8.4); 4: frontier.played (2026-12-16)
   seedRequested: number;
   seed: number;                          // after seed vetting (§2)
   pins: Pin[];                           // the log, sorted by (tick, seq)  (03 §11)
@@ -29,6 +29,7 @@ interface PlayerState {
     story: number;                       // story limit: highest progress ever watched
     pastTicks: number;                   // most ticks ever played past the story limit
     storylets: StoryletId[];             // storylets ever watched, sorted
+    played: number;                      // the furthest tick ever reached in playback (§6), 2026-12-16
   };
   anchorWatched: boolean;
   playhead: number;                      // always 0..lanternEdge (§6)
@@ -45,7 +46,7 @@ for a recompute (§4).
 
 A new game: all cards `unfound`, `charge = economy.charge.start`, `afterglow = 0`, `revealed` = every
 node of a region with `revealedAtStart: true`, `followed = ['marti']`, `playhead = 0`,
-`frontier = { story: 0, pastTicks: 0, storylets: [] }` (so the lantern edge is 0),
+`frontier = { story: 0, pastTicks: 0, storylets: [], played: 0 }` (so the lantern edge is 0),
 everything else empty. The requested seed comes from the UI (`?seed=` or random);
 `src/player` never generates one.
 
@@ -74,8 +75,8 @@ solution, the static rules above, then the whole-day run (`03` §13.1) with its 
 seeds 1 to `tuning.construction.seeds` at the game's own fog knobs. It passes when every
 run reaches the anchor (the lantern holds the anchor fact) on at least
 `tuning.construction.minReachPerMille` of the seeds. It prints, per solution, the static
-rule that fails, if any, the seeds that fail and the requirement item each stopped at
-(`03` §16.1). Content that fails it is reported to Tagir with those numbers; never edit
+rule that fails, if any, the seeds that fail and the requirement items still unmet at
+the run's end (anchor or horizon, `03` §13.1). Content that fails it is reported to Tagir with those numbers; never edit
 content to pass it. Its quick run (`tuning.construction.quickSeeds`) joins
 `npm run check` once Tagir has confirmed the content passes.
 
@@ -251,6 +252,7 @@ reach       = the first tick of the current lantern with progress(t) >= frontier
 **The frontier** changes only in playback. After each playback advance to tick `t`:
 
 ```
+played = max(played, t)
 if progress(t) > story:          story = progress(t); pastTicks = 0     (reach becomes t)
 else if reach exists, t >= reach: pastTicks = max(pastTicks, t - reach)
 storylets ∪= every storylet with a state in the watched fact's summary (03 §15.2)
@@ -270,10 +272,15 @@ every tick `t'` from the edit up to `t`
   `docs/questions.md` M3-2);
 - has `progress(t') <= story`;
 - has `t' - reach <= pastTicks`, when `reach` exists;
+- has `t' <= frontier.played` while `reach` has not happened yet: if the new timeline has
+  not got back to the story limit by the furthest tick ever played in playback, the
+  stretch the re-run precomputes ends at that tick (Tagir, 2026-12-16, `docs/questions.md`
+  Q-1216-6). It is the only use of `played`;
 
-and never past the fray or the chapter's end. Side storylets never stop a re-run: they
-are shown, and pay only in playback. A timeline that never reaches the story limit runs
-on to the fray or the end.
+and never past the anchor's end. The frontier limit only ends the stretch a re-run
+precomputes, which the player can skip through; playback never stops there: past it,
+forward is live playback, which goes on (`06` §3). Side storylets never stop a re-run: they are shown, and
+pay only in playback.
 
 **The lantern edge** (`03` §13.1) is where the current timeline's lantern ends. A re-run
 puts it at the frontier limit; live playback at the edge moves it one tick at a time and
@@ -363,7 +370,8 @@ pauses, every `flow.saveEveryMs` (5 seconds) of playback, and when the page is l
 `pins` and `watched`. A null load starts a new game with a one-line notice. Players
 editing their save by hand is allowed: validate the shape, no checksums. A `v: 2` save
 loads as `v: 3` with `afterglow = 0` (its unique cards in `spent` move to `pinned` when
-their pin is in the log, otherwise to `hand`).
+their pin is in the log, otherwise to `hand`); a `v: 3` save loads as `v: 4` with
+`frontier.played` = its latest watched fact's tick (0 without one).
 
 The **bookmark** (M10) is the same serialised player state (without settings) in the
 URL fragment: seed, log, playhead, watched facts, specials used, journal, revealed

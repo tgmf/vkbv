@@ -108,9 +108,15 @@ sum exceeds `r`.
 
 ## 2. Time
 
-Tick 0 is `world.startClock` (05:40). One tick is `world.tickMinutes` (1) game minute;
-the chapter has `world.ticks` (900) ticks. A clock condition `["HH:MM","HH:MM"]` holds
-when the tick's clock time is in `[from, to]`, both inclusive; if `to < from` the
+Tick 0 is `world.startClock` (05:40). One tick is `world.tickMinutes` (1) game minute.
+**Time has no end** (Tagir, 2026-12-16, `docs/questions.md` Q-1216-6): a timeline runs on, day after day, until its anchor is watched
+(and `tuning.end.afterAnchorTicks` after it). A day is `1440 / tickMinutes` ticks; the
+clock time of tick `t` is `startClock + t × tickMinutes` minutes, modulo 24 hours, and
+`day(t) = 1 + floor(t × tickMinutes / 1440)` (a day runs from `startClock` to the next
+`startClock`). Nothing is authored beyond what the content says for a day: cats go on doing what
+their drives and activities allow. Offline runs, which have no player to stop them, end
+at `tuning.runs.horizonTicks` (§13.1). A clock condition `["HH:MM","HH:MM"]` holds
+when the tick's clock time is in `[from, to]`, both inclusive, on every day; if `to < from` the
 window wraps past midnight. `decisionEveryTicks` (activities.json, 5) sets the
 **decision ticks**: `tick % decisionEveryTicks === 0`, the ticks on which decision
 triggers are checked (§8.2).
@@ -201,7 +207,7 @@ them (ties by emission order). Rokko has 3; everyone else 1.
 ```ts
 interface SimState {
   tick: number;
-  weather: { now: 'dry' | 'rain'; startedAt: number | null; stoppedAt: number | null };
+  weather: { now: 'dry' | 'rain'; startedAt: number | null; stoppedAt: number | null; rains: number }; // rains: how many have started (§7)
   facts: string[];                          // sorted, set semantics, never removed
   flags: Record<string, Flag>;              // key: name, or name@scope (scope = node or cat id)
   counters: Record<string, number>;
@@ -209,8 +215,8 @@ interface SimState {
   storylets: Record<StoryletId, StoryletRun>;
   pools: Record<DetectorId, PartialMatch[]>;
   effects: RunningEffect[];                 // in creation order
-  pins: Record<PinId, 'pending' | 'fired' | 'expired'>;
-  anchor: { reachedAt: number | null; deadAt: number | null };
+  pins: Record<PinId, 'pending' | 'fired'>;   // a pending pin never expires (§11)
+  anchor: { reachedAt: number | null };
 }
 interface Flag { value: number; until: number | null }   // value: integers; true = 1. Expired flags are removed
 interface CatState {
@@ -231,6 +237,7 @@ interface CatState {
   knowsClosed: EdgeId[];                    // sorted
   heard: string[];                          // sorted event names this cat has perceived
   voiceAt: Record<GaugeId, number>;         // last tick each hook voiced
+  gone: boolean;                            // left the scenario for good (`leave`, §9.3)
 }
 interface GaugeMod { gauge: GaugeId; add: number; left: number; decayPerTick: number; pin: PinId | null }
 interface StoryletRun {
@@ -252,7 +259,8 @@ The initial state of a history whose streams are all `s` (the lantern uses `s = 
   `control: 'free'`; `base[g] = lo + rand(seed,
   "s0:<cat>", 0, "init:<g>", hi − lo + 1)` for every trait and hook range in
   cast.json, then clamped to the gauge's range (hooks start at least at `hooks.floor`); everything else empty or zero;
-- every storylet inactive; every pool empty; `anchor` both null.
+- every storylet inactive; every pool empty; `anchor.reachedAt` null; every cat `gone: false`;
+  `weather.rains` 0.
 
 **The seed fixes every cat's starting stats.** Initial gauges are drawn in scope
 `s0:<cat>` whatever the history's stream, so every stream, the lantern and the fog start
@@ -298,10 +306,10 @@ storylets and detectors in file order, effects in creation order, pins in log or
 7. **Perception.** Go through this tick's events in emission order and apply what
    cats perceive (§4): `heard`, hook `onEvent`, `factIfPerceivedBy`, `socialSpread`
    hops (§9.3), object `onPerceived` (checked for every object every tick).
-8. **Anchor.** If the anchor fact is set and `reachedAt` is null, set it. If
-   `anchor.fraysIf` holds and `deadAt` is null and `reachedAt` is null, set `deadAt`. In
-   the lantern `fraysIf` is read on the lantern's own state only (what the fog holds
-   counts as not set); the lantern's fray also follows the fog's odds (§16).
+8. **Anchor.** If the anchor fact is set and `reachedAt` is null, set it. Nothing else:
+   there is no fray and no dead history (Tagir, 2026-12-16, `docs/questions.md` Q-1216-6). A chapter can still close a way to its
+   anchor for good (Chapter 1: Rokko sails away, `leave`), but the engine never says so;
+   the player finds out by watching.
 
 The returned state has `tick + 1`. Interventions at tick `t` change `states[t + 1]`,
 never `states[t]`.
@@ -318,18 +326,32 @@ points instead of re-running, if tests show the results are identical.
 
 ## 7. Weather
 
-`world.weather`: `initial`, `rainStart` and `rainStop`, each `{ window: [from, to],
-perMille, minDurationTicks? }`.
+Two kinds of rain (Tagir, 2026-12-16, `docs/questions.md` Q-1216-6), both set in the chapter's content, `world.weather`:
 
-- While dry and rain has not started: if the clock is inside `rainStart.window`, a
-  hazard of `perMille` per tick (a branch point: `rain` / `stay`). At the last tick of
-  the window the rain starts with certainty.
-- While raining: once `minDurationTicks` have passed since it started and the clock is
-  inside `rainStop.window`, a hazard of `perMille`; at the window's last tick it stops
-  with certainty.
-- Starting sets `weather.now = 'rain'`, `startedAt`, fact `rainStarted`, event
-  `rainStarted`. Stopping sets `dry`, `stoppedAt`, fact `rainStopped`, event
-  `rainStopped`. Rain does not start again in the chapter.
+```
+weather: {
+  initial: 'dry' | 'rain',
+  authored: [ { day, start: { window: [from, to], perMille },
+                 stop: { window: [from, to], perMille, minDurationTicks } } ],
+  hazard: { minDryTicks, startPpm, stopPpm, minDurationTicks }   // optional
+}
+```
+
+- **Authored rain.** On its `day`, while dry: inside `start.window`, a hazard of
+  `perMille` per tick (a branch point `rain` / `stay`), certain at the window's last
+  tick. While that rain falls: once `minDurationTicks` have passed and the clock is
+  inside `stop.window`, a hazard of `perMille`, certain at the window's last tick.
+  Chapter 1: day 1, starting 16:30–17:30, stopping 21:30–22:30 (as before).
+- **Hazard rain.** A rare random event: while dry and no authored rain is due today, once
+  at least `hazard.minDryTicks` ticks have passed since the last rain stopped (or since
+  tick 0 if none has fallen), a hazard of `startPpm` per tick; while it falls, after
+  `minDurationTicks`, a hazard of `stopPpm` per tick. No window, no certainty.
+  Chapter 1: `minDryTicks` 2 880 (48 game hours); the rates are placeholder content.
+- A chapter with neither has no rain.
+- Starting sets `weather.now = 'rain'`, `startedAt`, `rains + 1`, fact `rainStarted`
+  (a fact stays set: it means "it has rained"), event `rainStarted`. Stopping sets `dry`,
+  `stoppedAt`, fact `rainStopped`, event `rainStopped`. Both events happen at every
+  rain.
 
 ## 8. Cats
 
@@ -503,6 +525,7 @@ Storylet `onEnter`, activity `while` and `onFinish`, hook rules and cards share 
 | `{ emit, at?, from?, to?, radiusM?, factIfPerceivedBy? }` | emits event `emit` at node `at`, or at cat `from`'s position, or addressed to cat `to`; `factIfPerceivedBy: { cat: fact }` adds the fact if that cat perceives it (phase 7) |
 | `{ trigger: storyletId }` | activates that storylet |
 | `{ chance: pm, ...effect }` | applies the rest of the effect with probability `pm`/1000, sampled with purpose `chance:<n>` in scope `s<stream>:world` |
+| `{ leave: who }` | the cat leaves the scenario for good (Tagir, 2026-12-16, `docs/questions.md` Q-1216-6): `gone: true`, its route, activity, interrupt and running mods cleared; from the next tick it is not stepped, decides nothing, is not perceived and perceives nothing, takes no new role, and is no target for pins (they fizzle, `gone`). Roles it holds stay bound, so its storylets can still read it. Frames omit it. In the fog its chain moves to the absorbing state `gone` (§13.2) with the mass that took the effect. A pin's `move` or a lure never brings it back |
 
 **Card and power primitives** (`prim`). The target is a cat, an object (acts at its
 node) or a place. `target: "marti"` inside a special overrides the target. Inside
@@ -631,23 +654,24 @@ A valid pin fires: its effects run (the special's effects instead, when `special
 true and the target is the card's `special.on` object), its state becomes `fired`,
 and it emits `pinFired { pin }`. An invalid pin becomes `pending` and emits
 `fizzle { pin, reason }` (`noBranch`, `wrongCat`, `hidden`); a pending pin is
-re-checked every tick and fires the first tick it is valid. Pending pins expire at
-the chapter's end. Validity is per history, so a pin can fire in one history and
+re-checked every tick and fires the first tick it is valid. Pending pins never expire:
+time has no end (§2). Validity is per history, so a pin can fire in one history and
 fizzle in another; in the fog it is evaluated per chain state (§13.6).
 
 ## 12. One history, end to end
 
 ### 12.1 The chapter
 
-`runHistory` starts from the initial state and steps until tick `world.ticks`, or
-until `tuning.end.afterAnchorTicks` ticks after `anchor.reachedAt`.
+`runHistory` starts from the initial state and steps until `tuning.end.afterAnchorTicks`
+ticks after `anchor.reachedAt`, or until `tuning.runs.horizonTicks` (a single history is
+an offline run; §2) (Tagir, 2026-12-16, `docs/questions.md` Q-1216-6).
 
 ### 12.2 The anchor
 
-`anchor.json`: `requirements` (a tree of `all`/`any` of facts with weights),
-`fraysIf` (a condition) and the anchor fact (its id). A history **reaches** the
-anchor when the anchor fact is set; it is **dead** from the tick `fraysIf` first holds
-without the anchor fact, or at the last tick of the chapter if it never reached it.
+`anchor.json`: `requirements` (a tree of `all`/`any` of facts with weights) and the
+anchor fact (its id). A history **reaches** the anchor when the anchor fact is set.
+There is no `fraysIf` and no dead history (Tagir, 2026-12-16, `docs/questions.md` Q-1216-6): a timeline that will never reach its
+anchor just goes on, and the player finds that out by watching.
 
 A **main storylet** is one with an effect (`fact`, or `factIfPerceivedBy` on an
 `emit`) that sets a fact named in the requirement tree, the anchor fact included; every
@@ -701,16 +725,16 @@ reference simulation.
 - **Marti is never fogged** (Tagir, 2026-11-23, `docs/questions.md` M2-15). He is always
   observed: every run of the chapter, in play or not, simulates him live in the lantern
   from tick 0.
-- A **whole-day run** advances the lantern from tick 0 to the chapter's end with an
-  empty frontier limit and nobody watching: Marti live on stream 0, every other cat in
-  the fog, placement, release and fog events drawn into the lantern exactly as in a
-  re-run (§15.1), the pins of its log applied, no watched facts. It stops at the
-  lantern's fray (§16) or the chapter's end. It serves seed vetting (`04` §2),
+- A **whole-day run** advances the lantern from tick 0 with an empty frontier limit and
+  nobody watching: Marti live on stream 0, every other cat in the fog, placement, release
+  and fog events drawn into the lantern exactly as in a re-run (§15.1), the pins of its
+  log applied, no watched facts. It stops at the anchor's end (§12.1) or at
+  `tuning.runs.horizonTicks` (Chapter 1: 1 440, one day; the name is kept, Q-1216-6). It serves seed vetting (`04` §2),
   calibration (`07` §3) and the balance measures (`05` §5.2). An event's **chance by the
   end of a whole-day run** is 1 000 000 if the lantern holds it, and otherwise its
   probability in the fog (the cases by weight). Marti's own events are therefore 0 or
   1 000 000 per seed: one sampled Marti, not a distribution.
-- A **projection from tick `t`** advances the fog alone from `t` to the chapter's end:
+- A **projection from tick `t`** advances the fog alone from `t` to `t + tuning.runs.horizonTicks`:
   every cat live at `t`, Marti included, becomes a point mass at its live state. It is
   computed, never drawn, and serves only `strain` in the debug panel (§14).
 
@@ -730,7 +754,7 @@ interface ChainState {
   bands: Record<GaugeId, number>;// band index of each banded gauge, boredom included (below)
   interrupt: null | { action: string; leftSteps: number };   // also a card's `delay`
   control: 'free' | 'storylet' | 'forced';
-}
+}                                 // or the absorbing state 'gone' (`leave`, §9.3): no place, no decisions
 ```
 
 - **Probabilities** are integers in ppm per case; each cat's chain sums to 1 000 000 in
@@ -871,7 +895,7 @@ Every world quantity the lantern has not fixed is a probability per case:
 | an event | P(emitted at each place this step) |
 | `heard` for a cat | P(the cat has perceived the event); never decreases |
 | a detector | P(completed by this tick), estimated (below) |
-| the anchor | P(reached by this tick) and P(dead by this tick) |
+| the anchor | P(reached by this tick) |
 
 - **Counters fed by activities** (`tuning.fog.counterByChain`, on; `docs/questions.md`
   M2-8). A cat's `while` work persists with the chain states that did it: each chain
@@ -961,8 +985,8 @@ observation, a watched fact, a Gaze sample, or the anchor treated as already see
    second pass over ticks already computed (Tagir, 2026-12-16: one pass, §17).
 
 **Anchor treated as already seen.** With `tuning.waves.anchorConditioning` on, a
-projection's case weights are multiplied by P(anchor reached | case) at the chapter's
-end, so unwatched odds lean toward the anchor. Chains inside a case are not
+projection's case weights are multiplied by P(anchor reached | case) at the projection's
+end (`t + tuning.runs.horizonTicks`, §13.1), so unwatched odds lean toward the anchor. Chains inside a case are not
 re-weighted (an approximation). With the knob off, or when no case reaches the anchor,
 raw weights are used. **Strain** (debug panel only) is the unconditioned P(anchor) of a
 projection from the lantern edge, computed only while the debug panel is open.
@@ -1080,42 +1104,16 @@ in `breaks`, so the break alert lists them before the edit lands (`04` §4). No 
 fact ever lies past the lantern edge. (Tagir, 2026-11-22; replaces option (a) of
 `docs/questions.md` M2-4.)
 
-## 16. Fray and frames
+## 16. Frames
 
-**Fray.** (Tagir, 2026-11-23, `docs/questions.md` M2-16.) Whether the anchor can still
-be reached depends on everything the player might yet do, so it is never computed.
-The fray is instead the chapter's **point of no return**: its `fraysIf` (Chapter 1: the
-boat has left for the sea with Rokko, a couple of hours after the rain stops, and they
-have not met), a fact about the world that no player action undoes (content must keep
-it so). Rokko is unwatched until Marti meets him, so his waiting is never declared
-over before then; a point of no return timed from the weather is held by the lantern
-as fact (its weather is concrete). P(alive) = 1 000 000 − P(dead), where
-P(dead) is the fog's
-probability, over its cases by weight, that `fraysIf` has held without the anchor fact
-by `t` (§13.6, the running maximum per case), each case reading what the lantern holds
-as fact. The lantern frays at the first tick where P(alive) is below
-`tuning.fog.frayBelowPpm` (1 000): at once when `fraysIf` holds on the lantern's own
-facts, never once the lantern holds the anchor fact, and at the chapter's last tick if
-the anchor was not reached by then. An unwatched fact that is merely likely never ends
-the timeline. The timeline ends at the fray: neither playback nor a re-run passes it.
-A projection frays the same way on its own cases (`docs/questions.md` M2-12).
-
-### 16.1 Fray causes
-
-(Tagir, 2026-12-16.) A fray is not a dead end: it is the start of the next attempt, and
-it points back to where to scroll. When a timeline ends at the fray, its result lists
-`frayCauses`, computed from its frames only (nothing new is simulated):
-
-- for each requirement item of the anchor (§12.3) that does not hold at the fray tick,
-  in the order of the requirement tree: the item, and the **latest tick at which its
-  probability was highest** over ticks `0 .. fray` (the frames' requirement
-  probabilities), if that highest probability is above 0; otherwise the item with no
-  tick ("never came close");
-- with each such tick, the pins and watched facts within
-  `tuning.fray.causeWindowTicks` before it (their ids and ticks).
-
-At most `tuning.fray.causeMarks` items with a tick are listed; the UI marks their ticks
-on the timeline (`06` §3). The list is derived and never saved.
+**No fray** (Tagir, 2026-12-16, `docs/questions.md` Q-1216-6). The engine never decides that a timeline is lost: not by a condition
+on the anchor (`fraysIf` is gone from the content), not by the fog's odds (the
+`frayBelowPpm` path is gone), not at a clock time (time has no end, §2). Re-runs and
+playback stop only where §17 says. When a chapter closes a way to its anchor for good,
+the player discovers it by watching (Chapter 1: Marti reaches the beach after the boat
+has sailed; `06` §7). Fray causes (M8.4) are removed with it: they measured how close
+a player came, which assumes every player is chasing the anchor, and many will just
+watch other stories or let the cats be.
 
 **Frames.** For each tick up to the lantern edge the worker aggregates what the renderer and the player layer
 need (`02` §4): per cat, the distinct `(position, activity, interrupt)` with their
@@ -1146,16 +1144,19 @@ before `e` (§14, placement §15.1, imposed facts §15.5) and runs on, tick by t
 the first of:
 
 - the **frontier limit** (`04` §6), which the worker evaluates on the lantern as it
-  goes, from the frontier the request carries (`02` §3);
-- the fray (§16);
-- the chapter's end (§12.1).
+  goes, from the frontier the request carries (`02` §3); it always exists (`04` §6), so a
+  re-run always stops;
+- the anchor's end: `tuning.end.afterAnchorTicks` after the lantern holds the anchor fact
+  (§12.1).
+
+There is no fray and no chapter's end to stop at (Tagir, 2026-12-16, `docs/questions.md` Q-1216-6).
 
 **One pass** (Tagir, 2026-12-16). A re-run computes each tick from the checkpoint to
 where it stops exactly once: the lantern's step and the fog's step for that tick, then
 the next tick. Nothing it computes at tick `t` (a placement, evidence, a fizzle, an
 imposed fact, a reopened fact, the frontier limit) makes it compute an earlier tick
 again, and nothing past the tick where it stops is computed at all: no projection (but
-strain, when the debug panel's button asks), no look-ahead to the anchor or the fray (§16 finds the fray as the pass reaches it). Its
+strain, when the debug panel's button asks), no look-ahead to the anchor. Its
 cost is therefore the number of ticks it covers times the cost of one tick, whatever
 the number of earlier edits, pins or watched facts.
 
@@ -1181,11 +1182,10 @@ unchanged, except where the backward pass smooths them (§14).
 
 Live playback at the edge (§15.2) advances the lantern one tick and runs nothing else.
 
-A re-run returns `{ frames, edge, end, reopened, breaks, ahead, frayCauses, gazeFacts, samples, stats }`
-(`frayCauses`: §16.1, empty unless it ends at the fray) where `edge`
-is the new lantern edge and `end` is `{ kind: 'anchor' | 'fray' | 'chapterEnd' |
-'limit', tick }`: how the lantern ends (`'limit'` when it stopped at the frontier limit;
-its tick is the edge). `stats` holds, per tick, the number of cases, live cats and fog
+A re-run returns `{ frames, edge, end, reopened, breaks, ahead, gazeFacts, samples, stats }`
+where `edge` is the new lantern edge and `end` is `{ kind: 'anchor' | 'limit', tick }`:
+how the lantern ends (`'limit'` when it stopped at the frontier limit; its tick is the
+edge). A whole-day run (§13.1) can also end `{ kind: 'horizon', tick }`. `stats` holds, per tick, the number of cases, live cats and fog
 states, plus re-run time, strain, `localCauses` and `wouldLink` (§15.3) (debug only), and
 `ticks` (the ticks it computed) and `msPerTick` (`07` §4).
 
@@ -1195,8 +1195,16 @@ states, plus re-run time, strain, `localCauses` and `wouldLink` (§15.3) (debug 
   every run and in every browser engine the e2e suite covers.
 - A re-run and live playback over the same ticks give the same lantern (same state
   hashes, same placements); playback only adds watched facts.
-- A re-run stops at the frontier limit, the fray or the chapter's end, whichever comes
-  first; the lantern edge is that tick, and no frame exists past it.
+- A re-run stops at the frontier limit or the anchor's end, whichever comes first; the
+  lantern edge is that tick, and no frame exists past it. No timeline ends any other way:
+  live playback past the authored day goes on (a test plays seed 1, untouched, past
+  `05:40` of day 3: no end, cats still stepping, clock conditions holding again on day 2).
+- **Weather** (§7): on seeds 1 to 50, Chapter 1's day 1 has its authored rain; no two
+  rains are closer than `hazard.minDryTicks` from a stop to the next start; with
+  `startPpm` 0 no second rain ever falls.
+- **Leave** (§9.3): after `leave`, the cat is in no frame, perceives nothing, is never
+  placed, and a pin on it fizzles with `gone`; in the fog its chain's `gone` mass never
+  decreases.
 - Every number in every state is an integer; every gauge value is within its range;
   every cat's chain sums to 1 000 000 in every case; case weights sum to
   `WAVE_TOTAL`.
@@ -1235,4 +1243,4 @@ states, plus re-run time, strain, `localCauses` and `wouldLink` (§15.3) (debug 
 - **Pins ahead:** a pin after the stop is unchanged in the log; live playback that
   reaches its tick fires it (or fizzles it) exactly as a re-run through that tick does
   (same state hashes).
-- **Fray causes** are a pure function of the frames: the same frames give the same list.
+- Nothing in `src/sim` computes a fray, a dead history or `fraysIf` (Q-1216-6).

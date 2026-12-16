@@ -127,7 +127,8 @@ Do not change the algorithm in `03` to get there; ask.
 
 `tests/e2e/first-playthrough.spec.ts` drives the real interface through the intended first
 run of `01` §3 with seed 1 and debug hooks only for the seed and playback speed:
-inspect the five objects, pin a card on Marti, play to the fray, place the lure
+inspect the five objects, pin a card on Marti, play on past midnight into day 2 (no
+fray, Q-1216-6), scroll back, place the lure
 unprimed, prime and place it again, watch the walk, scroll to the morning, pin cards
 on the roadworks, play forward to the anchor, see the end screen. A screenshot at each
 step into `test-results/`.
@@ -161,7 +162,7 @@ cookies.
 | `break_alert` | count, confirmed |
 | `reopened` | count paid, count unpaid |
 | `scroll_back` | fromTick, toTick (a move back of 30 ticks or more) |
-| `fray_seen` | tick, causes (how many with a tick, how many never close) |
+| `day_reached` | day, tick: the first time playback reaches a new day (Q-1216-6; replaces `fray_seen`) |
 | `hint_shown` | id |
 | `story_watched` | state (`storylet.state`), tick: the first time in a session each storylet state is watched (Tagir, M8-1) |
 | `recompute` | ms, ticks re-run, ms per tick, cases, live cats, requests the action sent (every 10th, every one over budget, and every one whose action sent more than one) |

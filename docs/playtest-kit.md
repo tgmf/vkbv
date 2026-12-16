@@ -32,7 +32,7 @@ tester gets `?rule=pinned`. If you want to compare card rules, give testers 2 an
 
 | Criterion | Pass for one tester when | Source |
 | --- | --- | --- |
-| Scrolls back unprompted to try a different card | at least one pin behind the furthest tick they had reached, after seeing a fray, with no nudge | telemetry `card_played.behindLimit` + your notes |
+| Scrolls back unprompted to try a different card | at least one pin behind the furthest tick they had reached, after playing into day 2 or seeing the empty beach (`boat_gone`), with no nudge | telemetry `card_played.behindLimit` + your notes |
 | Can roughly predict an intervention | their answer to the "what would happen" question matches, in direction, what the game then does | your notes; try it in front of them |
 | Tells what happened as a story | their retelling uses characters and reasons ("he wouldn't go out because…"), not a list of mechanics | your notes |
 | Wants to continue after 20 minutes | says yes and acts on it within 10 seconds | your notes |
@@ -60,13 +60,13 @@ the break alert; anything they laughed at.
 | `pins`, `withdrawals`, `moves`, `lures`, `gazes` | counts |
 | `scrollBacks` | count of `scroll_back` events |
 | `pinsBehindLimit` | count of `card_played` with `behindLimit` true |
-| `pinsBehindLimitAfterFray` | the same, counting only those after the first `fray_seen` |
+| `pinsBehindLimitAfterNight` | the same, counting only those after the first `day_reached` of day 2 or the `boat_gone` hint |
+| `daysPlayed` | the highest `day_reached` |
 | `luresBeforeFirstMartiOut` | lure placements before the first `story_watched` of `door_lure.out` |
 | `breakAlerts`, `breakAlertsConfirmed` | counts |
 | `recomputeMedianMs`, `recomputeMaxMs` | from `recompute` events |
 | `recomputeMsPerTickMax` | the highest ms per tick of a `recompute` event (M8.4) |
 | `recomputeExtraRequests` | `recompute` events whose action had sent more than one request (should be 0, `04` §4) |
-| `frayCauses` | the last `fray_seen`'s causes: how many with a tick, how many never close |
 | `atAnchor` | at the first `anchor_reached`: unique cards held unplayed, charge left, afterglow returned, playback ticks waiting for charge (Q-1216-4) |
 | `atEnd` | at the last `session_end`: pins ahead, unique cards held unplayed, charge left, afterglow |
 | `hintsShown` | list of hint ids in order |
@@ -74,5 +74,5 @@ the break alert; anything they laughed at.
 | `cta` | list of `cta_click` values |
 
 Gate B (the closed beta) uses the same numbers across 20 to 30 remote sessions: share
-reaching the anchor, median `minutesPlayed`, share with `pinsBehindLimitAfterFray >= 1`,
+reaching the anchor, median `minutesPlayed`, share with `pinsBehindLimitAfterNight >= 1`,
 share with any `cta`.

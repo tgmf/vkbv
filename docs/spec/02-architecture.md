@@ -35,7 +35,7 @@ src/
                conditions.ts scores.ts effects.ts cats.ts storylets.ts sifting.ts
                pins.ts step.ts history.ts readers.ts fog.ts fog-quantities.ts
                lantern.ts backward.ts observe.ts frames.ts samples.ts recompute.ts vet.ts
-               fray.ts (fray causes, M8.4) construction.ts (the construction check, M8.4)
+               construction.ts (the construction check, M8.4; fray.ts removed 2026-12-16)
                phi-table.ts trace.ts types.ts
   player/      state.ts actions.ts rewards.ts frontier.ts playback.ts (the shuttle's rules) save.ts
                targets.ts (what a held card or power can do, M6) assist.ts (assist mode's rules, M8)

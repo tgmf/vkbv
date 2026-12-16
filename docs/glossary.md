@@ -62,7 +62,7 @@ One English and one Russian form per name, taken from the character and encyclop
 | Term | Definition | Notes |
 | --- | --- | --- |
 | Timeline | The one time axis of the whole game; each chapter is a stretch of it. All threads, pins and facts sit on it. | Not "a run": there are no separate runs, only edits to one timeline. |
-| Tick | One step of simulation time. | Demo: 1 tick = 1 game minute, 900 ticks per chapter (knob). |
+| Tick | One step of simulation time. | Demo: 1 tick = 1 game minute. Time has no end: days repeat until the anchor is watched (2026-12-16). |
 | Playhead | The tick the player is currently viewing, always at or behind the lantern edge. |  |
 | Playback (play mode) | Moving the playhead forward at normal speed or paused. Only during playback can protagonists collapse what they perceive. |  |
 | Scrubbing | Scrolling fast by dragging the playhead. Shows a blur and observes nothing. |  |
@@ -73,7 +73,7 @@ One English and one Russian form per name, taken from the character and encyclop
 | Teaser | The anchor shown before the chapter is played, like a "three months earlier" opening. | The whole game is a flashback. Not the same as a locked thread. |
 | Locked thread | A protagonist's thread shown but not yet playable, like Rokko's at the end of the demo. |  |
 | Frontier | How far the story has been played. **Story limit:** the highest story progress ever watched, in any timeline (the chapter plus progress on its anchor's requirement tree). **Time past it:** the most ticks ever played after the story limit was reached; it resets to 0 when the story limit rises. Plus the set of storylets ever watched. | Changed only by playback; re-runs and scrubbing never change it. Measured from the last beat, not the clock: a beat an edit delays is reachable at once, however long it now takes. |
-| Frontier limit | Where a re-run stops: just before the first of a never-watched main storylet becoming perceivable to the followed protagonist, progress passing the story limit, or more ticks past the story limit than were ever played there. Never past the fray or the chapter's end. After an edit it becomes the lantern edge. | Side storylets never stop a re-run; they are shown and pay only in playback. A timeline that never reaches the story limit runs on to the fray or the end. Replaces "scrub limit". |
+| Frontier limit | Where a re-run stops: just before the first of a never-watched main storylet becoming perceivable to the followed protagonist, progress passing the story limit, or more ticks past the story limit than were ever played there; or, if the new timeline has not got back to the story limit by the furthest tick ever played, that tick. Only the end of what a re-run precomputes: playback goes on past it. Never past the anchor's end. After an edit it becomes the lantern edge. | Side storylets never stop a re-run; they are shown and pay only in playback. Revised 2026-12-16: no fray or chapter's end to stop at. Replaces "scrub limit". |
 | Lantern edge | The end of the followed protagonist's played thread in the current timeline, and the end of the scrubber, always on its right. Live playback extends it; after an edit it moves to the frontier limit. | Nothing is drawn or placed past it. Pins an edit leaves past it stay in the log as pins ahead (2026-12-16). The bar rescales to keep the edge on the right; it grows freely for the first 36 ticks. |
 | Re-run | After an edit, the lantern simulated again from the edit tick to the frontier limit, streamed into the scrubber like a video buffering. | How the player sees an edit's consequences without replaying. Records and pays nothing; playback over its ticks does. Repeat by default holds inside it. One pass: no tick computed twice, nothing past its stop computed. Reads the log, never writes it; never causes another re-run (2026-12-16). |
 | Main storylet, side storylet | A storylet in the anchor's requirement tree; any other authored storylet. | Only new main story stops a re-run. |
@@ -97,7 +97,7 @@ One English and one Russian form per name, taken from the character and encyclop
 | Observation (watching) | A followed protagonist perceiving an event during playback. The camera never observes. | Scrubbing never observes. |
 | Collapse | An event becoming a fixed fact. |  |
 | Sampling | How observation works: the outcome is drawn from the current odds (keyed by seed, log and event); only the visible facts are recorded; the backward pass then updates linked unwatched events. | Same inputs, same outcome; in the full game, awakened cats' free choices replay from the choice log. |
-| Testing | Checking that a fact imposed rather than drawn now is still possible: the anchor, or a fact watched before an edit. It fails when its probability reaches zero. | The only place the system can fail (fray, break). |
+| Testing | Checking that a fact imposed rather than drawn now is still possible: the anchor, or a fact watched before an edit. It fails when its probability reaches zero. | The only place the system can fail (a break). There is no fray since 2026-12-16. |
 | Watched fact | A fact collapsed by observation. Stays fixed unless an edit makes it impossible. |  |
 | Imposed fact | A fact the odds must keep possible without drawing it now: the anchor, earlier watched facts. |  |
 | Observation gradient | Three levels: protagonist perception (collapse); causal neighbourhood (narrows by conditioning); everything else (pure wave). | Dreams never collapse. |
@@ -140,6 +140,9 @@ One English and one Russian form per name, taken from the character and encyclop
 | Score term | One integer contribution to a transition's likelihood, from a drive, relation, fact or pin. |  |
 | Choice transition | A cat decides: softmax over its scores for each exit, including "do nothing". | Same mechanic as free behaviour. |
 | Hazard transition | The world rolls a per-tick rate (the keeper opens the shop, the crew arrives). | The only place pacing may act. |
+| Authored rain | Rain written into a chapter for a given day and time window (Chapter 1: day 1, starting 16:30–17:30). | Decided 2026-12-16. |
+| Hazard rain | Rain as a rare random event, possible only after the chapter's minimum dry spell (Chapter 1: 48 game hours since the last rain). | Decided 2026-12-16. No window, no certainty. |
+| Leave | A cat leaving the scenario for good: no longer stepped, perceived or targeted (Chapter 1: Rokko when the boat sails). | Decided 2026-12-16. An effect (`leave`), written in content. |
 | σ(score / T) | How a score becomes a probability. T comes from the Filter dial. | +2 on a 50/50: 73% at T = 2, 88% at T = 1. |
 | Consequence | What an outcome writes. Immediate: sim state. Seeded: facts and drives that later scores read. Player-facing: charge, card draws. | Consequences are evidence: watching an effect runs the backward pass to its likely causes. |
 | Pacing | Changing the world's odds (hazard rates, which eligible storylet fires), never a cat's stats, and only on unwatched events. In practice done once, through seed vetting. | "The story must be told": the nature of fiction, not the glowing cats. |
@@ -255,8 +258,6 @@ Terms borrowed from research on curated emergent narrative (Ryan; Kreminski's Fe
 
 | Term | Definition | Notes |
 | --- | --- | --- |
-| Fray | The first tick from which the anchor can no longer happen whatever the player does: the chapter's point of no return (`fraysIf`) has passed, or almost surely has. The playhead stops there. | Anchor-level failure. Chapter 1: a couple of hours after the rain stops, Rokko takes the boat out to sea; the player has to get Marti there first. Never computed from the anchor's own probability, which depends on the player's future actions. An unwatched, merely likely point of no return does not end the timeline. |
-| Fray causes | Where a fray points back: for each requirement of the anchor that does not hold, the tick where it came closest, marked on the scrubber with the pins and watched lines near it. | Decided 2026-12-16. Derived from frames; nothing extra is simulated. |
 | Break | A watched, paid event that no longer happens after an edit. | Event-level. Costs only the frontier progress it gave. |
 | Break alert | Warning, shown before an edit lands, that it would break a paid event. Information only, no penalty. |  |
 | Changed, unwatched | A quiet mark on a thread for a watched but unpaid event that shifted after an edit. | No alert. |
@@ -338,12 +339,12 @@ Words that came up and were dropped. Don't use them; use the replacement.
 | Dormant pin | Fizzle | A pin with no target simply does nothing until the target returns. |
 | Staking, gambling a card | (none) | Cards are free; charge is the only cost of experimenting. |
 | Refund of charge | (none), or Afterglow | Charge is never refunded at once; since 2026-12-16 a withdrawn power's cost returns slowly in playback as afterglow. |
-| Fray (for a single event) | Break | Fray is reserved for the anchor. |
+| Fray (for a single event) | Break | There is no fray at all since 2026-12-16. |
 | 64 histories | (none) | Histories retired 2026-11-21. |
 | Once per run | Once per playthrough | "Run" is retired; the build pack's own text already says "once per game". |
 | Shining Cats, SC | glowing cats | One English name for Светящиеся коты. |
 | Marty | Marti | One spelling for the cat. |
-| Unravel, unravelling | Fray | Same thing under two names in the design doc and build pack. |
+| Unravel, unravelling | (none) | Was another name for the fray, removed 2026-12-16. |
 | Story tick | Payout event | Tick is the simulation step. |
 | Node (in prose) | Place | `node` stays as the code name. |
 | Play record (in prose) | Pin | `play record` stays as the code name. |
@@ -362,3 +363,5 @@ Words that came up and were dropped. Don't use them; use the replacement.
 | Weight, split, merge, importance floor, cap, early cut | (none) | They described histories. |
 | Particles | Forward–backward | Retired 2026-11-21 with histories. |
 | Shake | (none) | Considered 2026-12-16 and dropped for the demo: scrolling back to change a cause is the core loop, and redrawing unwatched odds would teach rerolling instead. |
+| Fray, fray causes, point of no return | (none) | Removed 2026-12-16: the engine never decides that a timeline is lost. A chapter can close a way to its anchor for good (Rokko leaves); the player finds out by watching, and time goes on. |
+| Chapter's end (a clock time) | (none) | Removed 2026-12-16: days repeat until the anchor is watched; offline runs stop at a horizon knob. |
