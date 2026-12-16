@@ -549,7 +549,7 @@ export function Timeline(props: { game: Game; text: Text }) {
               style={{ left: `${x(cause.tick ?? 0) - 6}px`, top: `${Y.weather - 8}px` }}
             >
               <span class="mark" aria-hidden="true" />
-              <div class="list">
+              <div class={['list', { left: x(cause.tick ?? 0) > width() / 2 }]}>
                 <strong>{props.text('ui.fray.closest', { what: causeLabel(cause) })}</strong>
                 <span>{clockText(c(), cause.tick ?? 0)}</span>
                 <ul>
@@ -564,8 +564,9 @@ export function Timeline(props: { game: Game; text: Text }) {
             class="fray-never"
             data-testid="fray-never"
             data-count={never().length}
+            title={props.text('ui.fray.never', { what: never().map(causeLabel).join('; ') })}
             style={{
-              right: `${Math.max(0, width() - x(ui().end.tick) + 4)}px`,
+              right: `${Math.max(0, width() - x(ui().end.tick) + 56)}px`,
               top: `${Y.bottom + 2}px`,
             }}
           >
@@ -580,7 +581,7 @@ export function Timeline(props: { game: Game; text: Text }) {
             tabindex="0"
             role="group"
             aria-label={props.text('ui.ahead.count', { n: ahead().length })}
-            style={{ top: `${Y.pins - 10}px` }}
+            style={{ top: `${Y.presence - 10}px` }}
           >
             <span class="count" aria-hidden="true">
               {props.text('ui.ahead.count', { n: ahead().length })}

@@ -693,6 +693,11 @@ mark.drive {
   border-radius: 4px;
 }
 
+.timeline .fray-cause .list.left {
+  right: 0;
+  left: auto;
+}
+
 .timeline .fray-cause:hover .list,
 .timeline .fray-cause:focus-within .list {
   display: grid;
@@ -707,6 +712,10 @@ mark.drive {
 
 .timeline .fray-never {
   position: absolute;
+  left: 4px;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
   font-size: 0.75rem;
   color: var(--muted);
   white-space: nowrap;
