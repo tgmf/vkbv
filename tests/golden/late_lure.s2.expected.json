@@ -2,30 +2,36 @@
  "seed": 2,
  "vettedSeed": 3762896133,
  "end": {
-  "kind": "fray",
-  "tick": 1105
+  "kind": "horizon",
+  "tick": 1440
  },
- "watchedHash": "2de6077e",
+ "watchedHash": "5026e8b3",
  "checkpoints": {
-  "0": "67199624",
-  "60": "b4341502",
-  "120": "a48e2bf7",
-  "180": "4cab26f4",
-  "240": "385ebaf6",
-  "300": "bc0fba64",
-  "360": "b85d9335",
-  "420": "a228df8f",
-  "480": "f385f977",
-  "540": "111d9616",
-  "600": "ca6fee21",
-  "660": "6cbcd79a",
-  "720": "55651208",
-  "780": "4032907d",
-  "840": "33bc1287",
-  "900": "5ace2313",
-  "960": "b91cb982",
-  "1020": "91c2ca65",
-  "1080": "c0a49e73"
+  "0": "afc6fad2",
+  "60": "11fd68a7",
+  "120": "d790d8e5",
+  "180": "6a73bebd",
+  "240": "76d5fcc9",
+  "300": "6f039bd2",
+  "360": "3d09ce1b",
+  "420": "b5e27df9",
+  "480": "500e22ab",
+  "540": "f0e803ac",
+  "600": "32b4b7a8",
+  "660": "bc1468e1",
+  "720": "fea84f5f",
+  "780": "5e2b35a7",
+  "840": "a432589b",
+  "900": "907cb458",
+  "960": "ccf4e530",
+  "1020": "227a21bb",
+  "1080": "23966e66",
+  "1140": "c4eee3b9",
+  "1200": "1bb0f823",
+  "1260": "9e34da62",
+  "1320": "6921666b",
+  "1380": "bb943fc4",
+  "1440": "e7165878"
  },
  "watched": {
   "door_lure.home": 0,
@@ -35,7 +41,13 @@
   "rain_started": 656,
   "door_lure.at_door": 1100,
   "door_lure.out": 1105,
-  "boat_sails": 1105
+  "boat_sails": 1105,
+  "blocked_road.facing": 1114,
+  "blocked_road.toward_steps": 1115,
+  "boat_gone_seen": 1123,
+  "marti_on_beach": 1123,
+  "chain_on_beach.noticed": 1125,
+  "chain_on_beach.following": 1135
  },
  "fog": {
   "0": {
@@ -132,6 +144,36 @@
    "cases": 2,
    "live": 1,
    "states": 266
+  },
+  "1140": {
+   "cases": 2,
+   "live": 2,
+   "states": 165
+  },
+  "1200": {
+   "cases": 2,
+   "live": 2,
+   "states": 120
+  },
+  "1260": {
+   "cases": 2,
+   "live": 1,
+   "states": 112
+  },
+  "1320": {
+   "cases": 2,
+   "live": 1,
+   "states": 114
+  },
+  "1380": {
+   "cases": 2,
+   "live": 1,
+   "states": 110
+  },
+  "1440": {
+   "cases": 2,
+   "live": 1,
+   "states": 107
   }
  }
 }

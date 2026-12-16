@@ -118,7 +118,6 @@ export function buildReaders(c: Content): Readers {
     { kind: 'anchor', id: 'requirements', cats: [] },
   );
   const worldKeys: QuantityKey[] = [];
-  reads(c.anchor.fraysIf, worldKeys);
   for (const e of c.edges) if (e.when) reads(e.when, worldKeys);
   for (const o of c.objects) if (o.visibleWhen) reads(o.visibleWhen, worldKeys);
   add(worldKeys, { kind: 'world', id: 'world', cats: [] });

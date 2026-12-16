@@ -27,7 +27,7 @@ export interface EventProps {
   break_alert: { count: number; confirmed: boolean };
   reopened: { paid: number; unpaid: number };
   scroll_back: { fromTick: number; toTick: number };
-  fray_seen: { tick: number; causes: number; neverClose: number };
+  day_reached: { day: number; tick: number }; // the first time playback reaches a new day (Q-1216-6)
   hint_shown: { id: string };
   story_watched: { state: string; tick: number };
   recompute: {
@@ -75,7 +75,7 @@ export const EVENT_NAMES: readonly EventName[] = [
   'break_alert',
   'reopened',
   'scroll_back',
-  'fray_seen',
+  'day_reached',
   'hint_shown',
   'story_watched',
   'recompute',

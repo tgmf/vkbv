@@ -6,7 +6,7 @@
 // (and a fog-held storylet that emitted one runs live from there, its unperceived roles staying in the
 // fog), the rest are negative evidence. A re-run imposes watched facts at their ticks (03 §15.5) and
 // Gaze fixes what its circle holds (§15.4).
-import { aliveChance, applyEvidence } from './backward';
+import { applyEvidence } from './backward';
 import { bandEdges, BOREDOM } from './cats';
 import {
   fogStates,
@@ -67,8 +67,6 @@ export interface Wave {
   localCauses: number;
   /** Lasting effects placements showed with their cause only in the fog (03 §15.3), in order. */
   wouldLink: WouldLink[];
-  /** The tick the lantern frayed (03 §16), or null. */
-  fray: number | null;
   /** The last step's own events, for the watched fact of its tick (03 §15.2). */
   tickEvents: SimEvent[];
   /** Watched facts that could not hold (03 §15.5), in the order they were met. */
@@ -119,7 +117,6 @@ export function initialWave(setup: FogSetup, followed: readonly CatId[], live = 
     incoming: [],
     localCauses: 0,
     wouldLink: [],
-    fray: null,
     tickEvents: [],
     reopened: [],
     gazeFacts: [],
@@ -496,14 +493,6 @@ export function advance(
     held = held.filter((x) => x !== id);
   }
 
-  // 5. the fray (03 §16): `fraysIf` on the lantern's own facts, or the fog's chance that the
-  // anchor can still be reached below the floor, or the chapter's end without the anchor
-  let fray = wave.fray;
-  if (fray === null && sim.anchor.reachedAt === null) {
-    if (sim.anchor.deadAt !== null) fray = sim.anchor.deadAt;
-    else if (aliveChance(fog) < c.tuning.fog.frayBelowPpm || t >= c.world.ticks) fray = t;
-  }
-
   return {
     lantern: { sim, live, dwell, heldStorylets: held, unseen },
     fog,
@@ -512,7 +501,6 @@ export function advance(
     incoming,
     localCauses,
     wouldLink,
-    fray,
     tickEvents: r.events,
     reopened,
     gazeFacts: [...wave.gazeFacts, ...gazed.facts],
@@ -616,5 +604,3 @@ const fogRuns = (sim: SimState, held: readonly string[], id: string): boolean =>
 const inStorylets = (setup: FogSetup, ids: readonly string[]): string[] =>
   setup.c.storylets.map((s) => s.id).filter((id) => ids.includes(id));
 
-/** The tick the lantern frayed (03 §16), or null. */
-export const lanternFray = (wave: Wave): number | null => wave.fray;

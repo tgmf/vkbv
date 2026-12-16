@@ -1,16 +1,16 @@
 // The timeline (06 §3): clock ruler, weather band, story dots, pins, the presence strip, the playhead,
-// the lantern edge as the bar's right end, a re-run streaming in, the fray, changed-unwatched marks,
-// and the shuttle's controls. Clicks and drags on the bar reach only ticks at or before the playhead.
+// the lantern edge as the bar's right end, a re-run streaming in, day marks, changed-unwatched marks,
+// and the shuttle's controls. There is no fray: the right end only means "played up to here"
+// (Q-1216-6). Clicks and drags on the bar reach only ticks at or before the playhead.
 // Pins: drag to move, × or Delete to withdraw, a star on unique pins, hollow or half-filled when they
 // fizzled. Pins ahead of the lantern edge wait in a dimmed stack at the bar's right end (M8.4). Edit
 // feedback (06 §6): pulsing dots, the ripple, the end animating, pins sliding into the stack.
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
-import type { FrayCause, Pin } from '../bridge/protocol';
-import type { Requirement } from '../content/schemas/chapter';
+import type { Pin } from '../bridge/protocol';
 import { movePin, withdraw } from '../player/actions';
 import { clickable, shuttleTps } from '../player/playback';
 import { isUnique, pinStatus } from '../player/targets';
-import { clockText } from './clock';
+import { clockText, dayMarks } from './clock';
 import type { Game } from './game';
 import { storyDots } from './story';
 
@@ -45,11 +45,19 @@ export function Timeline(props: { game: Game; text: Text }) {
   const hours = createMemo(() => {
     const [h, m] = c().world.startClock.split(':').map(Number);
     const start = (h ?? 0) * 60 + (m ?? 0);
-    const out: { t: number; label: string }[] = [];
-    for (let t = 0; t <= ui().edge; t++)
-      if ((start + t * c().world.tickMinutes) % 60 === 0) out.push({ t, label: clockText(c(), t) });
+    // over several days the labels thin out so they never overlap: every 1, 2, 3, 6 or 12 hours
+    const perHour = x(60 / c().world.tickMinutes) - x(0);
+    const every = [1, 2, 3, 6, 12].find((k) => k * perHour >= 44) ?? 24;
+    const out: { t: number; label: string | null }[] = [];
+    for (let t = 0; t <= ui().edge; t++) {
+      const minutes = start + t * c().world.tickMinutes;
+      if (minutes % 60 === 0)
+        out.push({ t, label: (minutes / 60) % every === 0 ? clockText(c(), t) : null });
+    }
     return out;
   });
+  /** Day boundaries (05:40 of each later day) up to the edge, each marked "Day n" (06 §3). */
+  const days = createMemo(() => dayMarks(c(), ui().edge));
   /** Runs of equal values as rects: the weather band and the presence strip. */
   const runs = (values: readonly number[]) => {
     const out: { from: number; to: number; p: number }[] = [];
@@ -176,38 +184,6 @@ export function Timeline(props: { game: Game; text: Text }) {
 
   const fwd = () => ui().shuttle.dir === 'fwd';
   const speed = () => shuttleTps(c(), ui().shuttle);
-  const frayed = () => ui().end.kind === 'fray' && ui().streamedUpTo === null;
-  /** The fray's causes (03 §16.1, 06 §3), once the playhead has reached the fray. */
-  const causes = () => (frayed() && ui().frayMarks ? ui().view.frayCauses : []);
-  const marked = () => causes().filter((x) => x.tick !== null);
-  const never = () => causes().filter((x) => x.tick === null);
-  /** A requirement item's label: its facts' labels, joined by "or" for `any` and "and" for `all`. */
-  // QUESTION(M8.4-1): one key per fact; an `any` item joins its facts' labels
-  const itemLabel = (r: Requirement | undefined): string => {
-    if (!r) return '';
-    if ('fact' in r) return props.text(`ui.fray.cause.${r.fact}`);
-    const parts = ('any' in r ? r.any : r.all).map(itemLabel);
-    const key = 'any' in r ? 'ui.fray.or' : 'ui.fray.and';
-    return parts.reduce((a, b) => props.text(key, { a, b }));
-  };
-  const items = () => {
-    const r = c().anchor.requirements;
-    return 'all' in r ? r.all : [r];
-  };
-  const causeLabel = (x: FrayCause) => itemLabel(items()[x.item]);
-  /** What the player did near a cause's tick: its pins, and the lines watched there. */
-  const nearby = (x: FrayCause): { key: string; text: string }[] => [
-    ...x.pins.flatMap((p) => {
-      const pin = allPins().find((q) => q.id === p.id);
-      return pin ? [{ key: `pin-${p.id}`, text: label(pin) }] : [];
-    }),
-    ...x.watched.flatMap((f) =>
-      (ui().view.frames[f.tick]?.lines ?? []).map((l, i) => ({
-        key: `line-${f.tick}-${i}`,
-        text: `${clockText(c(), f.tick)} ${props.text(l.text)}`,
-      })),
-    ),
-  ];
   const fb = () => ui().feedback;
   const ripple = () => {
     const p = ui().pending;
@@ -267,10 +243,6 @@ export function Timeline(props: { game: Game; text: Text }) {
           onPointerCancel={onUp}
         >
           <defs>
-            <linearGradient id="fray-fade" x1="0" x2="1">
-              <stop offset="0" stop-color="var(--bg)" stop-opacity="0" />
-              <stop offset="1" stop-color="var(--bg)" stop-opacity="0.9" />
-            </linearGradient>
             <linearGradient id="ripple-fade" x1="0" x2="1">
               <stop offset="0" stop-color="var(--accent)" stop-opacity="0" />
               <stop offset="1" stop-color="var(--accent)" stop-opacity="0.45" />
@@ -287,8 +259,20 @@ export function Timeline(props: { game: Game; text: Text }) {
             {(h) => (
               <g class="hour">
                 <line x1={x(h.t)} x2={x(h.t)} y1={Y.ruler + 2} y2={Y.bottom} />
-                <text x={x(h.t) + 3} y={Y.ruler}>
-                  {h.label}
+                <Show when={h.label}>
+                  <text x={x(h.t) + 3} y={Y.ruler}>
+                    {h.label}
+                  </text>
+                </Show>
+              </g>
+            )}
+          </For>
+          <For each={days()}>
+            {(d) => (
+              <g class="day" data-testid={`day-${d.n}`} data-tick={d.t}>
+                <line x1={x(d.t)} x2={x(d.t)} y1={Y.weather - 6} y2={Y.bottom + 2} />
+                <text x={x(d.t) + 3} y={Y.bottom + 14}>
+                  {props.text('ui.timeline.day', { n: d.n })}
                 </text>
               </g>
             )}
@@ -396,27 +380,6 @@ export function Timeline(props: { game: Game; text: Text }) {
               y1={Y.weather - 4}
               y2={Y.bottom}
             />
-          </Show>
-          <Show when={frayed()}>
-            <g
-              class={fb()?.endChanged ? 'fray arrive' : 'fray'}
-              data-testid="fray"
-              data-tick={ui().end.tick}
-            >
-              <rect
-                x={x(Math.max(0, ui().end.tick - 40))}
-                y={Y.weather - 4}
-                width={Math.max(0, x(ui().end.tick) - x(Math.max(0, ui().end.tick - 40)))}
-                height={Y.bottom - Y.weather}
-                fill="url(#fray-fade)"
-              />
-              <line
-                x1={x(ui().end.tick)}
-                x2={x(ui().end.tick)}
-                y1={Y.weather - 6}
-                y2={Y.bottom + 2}
-              />
-            </g>
           </Show>
           <line
             class={fb()?.endChanged ? 'edge arrive' : 'edge'}
@@ -537,42 +500,6 @@ export function Timeline(props: { game: Game; text: Text }) {
             }}
           </For>
         </svg>
-        <For each={marked()}>
-          {(cause) => (
-            <div
-              class="fray-cause"
-              data-testid={`fray-cause-${cause.item}`}
-              data-tick={cause.tick}
-              tabindex="0"
-              role="group"
-              aria-label={props.text('ui.fray.closest', { what: causeLabel(cause) })}
-              style={{ left: `${x(cause.tick ?? 0) - 6}px`, top: `${Y.weather - 8}px` }}
-            >
-              <span class="mark" aria-hidden="true" />
-              <div class={['list', { left: x(cause.tick ?? 0) > width() / 2 }]}>
-                <strong>{props.text('ui.fray.closest', { what: causeLabel(cause) })}</strong>
-                <span>{clockText(c(), cause.tick ?? 0)}</span>
-                <ul>
-                  <For each={nearby(cause)}>{(n) => <li data-testid={n.key}>{n.text}</li>}</For>
-                </ul>
-              </div>
-            </div>
-          )}
-        </For>
-        <Show when={never().length > 0}>
-          <div
-            class="fray-never"
-            data-testid="fray-never"
-            data-count={never().length}
-            title={props.text('ui.fray.never', { what: never().map(causeLabel).join('; ') })}
-            style={{
-              right: `${Math.max(0, width() - x(ui().end.tick) + 56)}px`,
-              top: `${Y.bottom + 2}px`,
-            }}
-          >
-            {props.text('ui.fray.never', { what: never().map(causeLabel).join('; ') })}
-          </div>
-        </Show>
         <Show when={ahead().length > 0}>
           <div
             class={['ahead', { arrive: (fb()?.ahead.length ?? 0) > 0 }]}

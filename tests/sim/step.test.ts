@@ -83,16 +83,18 @@ describe('weather', () => {
 });
 
 describe('histories', () => {
-  it('ends dead when fraysIf holds first, and pins at tick t change states[t + 1], never states[t]', () => {
+  it('ends at the horizon when the anchor is not reached, and pins at tick t change states[t + 1], never states[t]', () => {
     const h = runHistory(tiny, 1, 0);
-    expect(h.end).toEqual({ kind: 'dead', tick: 19 }); // rite -> riteDone (tiny world fraysIf)
+    // no fray (Q-1216-6): the rite at tick 19 no longer ends anything
+    expect(h.end).toEqual({ kind: 'horizon', tick: tiny.tuning.runs.horizonTicks });
+    expect(h.states.length).toBe(tiny.tuning.runs.horizonTicks + 1);
     const pin = cardPin('poke', { cat: 'pal' }, 10);
     const h2 = runHistory(tiny, 1, 0, [pin]);
     expect(h2.states[10]).toEqual(h.states[10]);
     expect(h2.states[11]).not.toEqual(h.states[11]);
   });
 
-  it('the anchor is reached the tick its fact is set (phase 8), and fraysIf no longer kills it', () => {
+  it('the anchor is reached the tick its fact is set (phase 8)', () => {
     const ctx = makeCtx(tiny, { t: 30 });
     ctx.s.facts = ['heroOut'];
     for (const id of ['hero', 'pal']) {
@@ -102,15 +104,15 @@ describe('histories', () => {
     const pal = ctx.s.cats['pal'];
     if (pal) pal.heard = ['rumour'];
     const r = step(tiny, 1, ctx.streams, ctx.s, [], () => 0);
-    expect(r.state?.anchor).toEqual({ reachedAt: 30, deadAt: null });
-    expect(r.events).toContainEqual({ tick: 30, type: 'anchor', reached: true });
+    expect(r.state?.anchor).toEqual({ reachedAt: 30 });
+    expect(r.events).toContainEqual({ tick: 30, type: 'anchor' });
   });
 
-  it('Chapter 1 runs a whole day; the same inputs give the same history', () => {
+  it('Chapter 1 runs to the horizon; the same inputs give the same history', () => {
     const a = runHistory(ch1, 1, 0);
     const b = runHistory(ch1, 1, 0);
     expect(b).toEqual(a);
-    expect(a.states.length).toBe(ch1.world.ticks + 1);
+    expect(a.states.length).toBe(ch1.tuning.runs.horizonTicks + 1);
   });
 });
 

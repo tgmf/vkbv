@@ -388,8 +388,7 @@ export function checkChapter(ch: ParsedChapter, text: Record<'en' | 'ru', TextTa
   key(ch.anchor.teaserKey, 'anchor');
   key(ch.anchor.afterAnchor.endKey, 'anchor');
   if (!cats.has(ch.anchor.afterAnchor.lockedThread)) err(`anchor: unknown lockedThread cat`);
-  refs(ch.anchor.fraysIf, 'anchor.fraysIf');
-  reads([ch.anchor.requirements, ch.anchor.fraysIf], 'anchor');
+  reads([ch.anchor.requirements], 'anchor');
   let weights = 0;
   walk(
     ch.anchor.requirements,

@@ -5,7 +5,7 @@
 import { fogSetup, WAVE_TOTAL, type FogSetup } from '../sim/fog';
 import { advance, initialWave, type Wave } from '../sim/lantern';
 import { followedCats } from '../sim/readers';
-import { wholeDayRun } from '../sim/recompute';
+import { runEnd, wholeDayRun } from '../sim/recompute';
 import type { Content, Pin } from '../sim/types';
 import { vet } from '../sim/vet';
 
@@ -28,9 +28,12 @@ export const BALANCE = {
   roadBase: 'lure_primed',
   roadPpm: 500_000,
   roadSubsetsAtLeast: 3,
-  /** B6: these do not fray, B7: this frays, on at least this share of seeds (45 of 50). */
-  notFray: ['road_tea', 'road_box', 'road_both'],
-  fray: 'late_lure',
+  /**
+   * B6: these reach the anchor within the run, B7: this does not, on at least this share of seeds
+   * (45 of 50). There is no fray since Q-1216-6.
+   */
+  reach: ['road_tea', 'road_box', 'road_both'],
+  miss: 'late_lure',
   seedsPm: 900,
 } as const;
 
@@ -42,8 +45,8 @@ export interface SeedBalance {
   out: Record<string, boolean>;
   /** B5: the fog's P(`roadBlocked`) at the end of the first fog step that saw the rain, per subset. */
   road: Record<string, number>;
-  /** B6, B7: whether the whole-day run frayed, per set. */
-  frayed: Record<string, boolean>;
+  /** B6, B7: whether the whole-day run reached the anchor within the run, per set. */
+  reached: Record<string, boolean>;
 }
 
 /** Runs the lantern from tick 0 with `pins` until `done` holds of a wave, or the run ends. */
@@ -51,7 +54,7 @@ function runUntil(setup: FogSetup, pins: readonly Pin[], done: (w: Wave) => bool
   const { c } = setup;
   const followed = followedCats(c);
   let w = initialWave(setup, followed);
-  while (!done(w) && w.fray === null && w.lantern.sim.tick < c.world.ticks)
+  while (!done(w) && w.lantern.sim.tick < c.tuning.runs.horizonTicks)
     w = advance(setup, w, pins, followed);
   return w;
 }
@@ -107,10 +110,10 @@ export function balanceSeed(
     });
     road[subset.join('+')] = chance(w, 'roadBlocked');
   }
-  const frayed: Record<string, boolean> = {};
-  for (const set of [...BALANCE.notFray, BALANCE.fray])
-    frayed[set] = wholeDayRun(setup, pinsOf(set)).fray !== null;
-  return { seed: requested, vetted: seed, out, road, frayed };
+  const reached: Record<string, boolean> = {};
+  for (const set of [...BALANCE.reach, BALANCE.miss])
+    reached[set] = runEnd(wholeDayRun(setup, pinsOf(set))).kind === 'anchor';
+  return { seed: requested, vetted: seed, out, road, reached };
 }
 
 export interface BalanceRow {
@@ -162,25 +165,25 @@ export function judgeBalance(runs: readonly SeedBalance[]): BalanceRow[] {
     against: [],
   });
   const enough = (k: number) => k * 1000 >= BALANCE.seedsPm * n;
-  for (const set of BALANCE.notFray) {
-    const k = share((r) => r.frayed[set] === false);
+  for (const set of BALANCE.reach) {
+    const k = share((r) => r.reached[set] === true);
     rows.push({
       id: 'B6',
-      property: `${set}: does not fray`,
+      property: `${set}: reaches the anchor within the run`,
       measured: `${k}/${n}`,
       target: `≥ ${pct(BALANCE.seedsPm)} of seeds`,
       pass: enough(k),
-      against: runs.filter((r) => r.frayed[set] !== false).map((r) => r.seed),
+      against: runs.filter((r) => r.reached[set] !== true).map((r) => r.seed),
     });
   }
-  const k = share((r) => r.frayed[BALANCE.fray] === true);
+  const k = share((r) => r.reached[BALANCE.miss] === false);
   rows.push({
     id: 'B7',
-    property: `${BALANCE.fray}: frays`,
+    property: `${BALANCE.miss}: does not reach the anchor within the run`,
     measured: `${k}/${n}`,
     target: `≥ ${pct(BALANCE.seedsPm)} of seeds`,
     pass: enough(k),
-    against: runs.filter((r) => r.frayed[BALANCE.fray] !== true).map((r) => r.seed),
+    against: runs.filter((r) => r.reached[BALANCE.miss] !== false).map((r) => r.seed),
   });
   return rows;
 }

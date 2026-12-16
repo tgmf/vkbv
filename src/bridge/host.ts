@@ -240,8 +240,8 @@ export function createHost(files: HostFiles, deps: HostDeps): Host {
           return fail(msg.reqId, `tick ${msg.tick} is past the lantern edge ${edge}`);
         const fact = tl.views[msg.tick]?.[msg.cat];
         if (!fact) return fail(msg.reqId, `no watched fact of ${msg.cat} at ${msg.tick}`);
-        // the fact joins the timeline's watched facts, so the next edit does not take it for one (and a
-        // fray reached now lists it among its causes)
+        // the fact joins the timeline's watched facts before the step, so the next edit does not take it
+        // for one and live playback steps the same log a re-run would
         const watched = tl.watched.some((f) => f.tick === fact.tick && f.cat === fact.cat)
           ? tl.watched
           : [...tl.watched, fact].sort((a, b) => a.tick - b.tick || (a.cat < b.cat ? -1 : 1));
@@ -267,7 +267,6 @@ export function createHost(files: HostFiles, deps: HostDeps): Host {
           gazeFacts,
           edge: r.edge,
           end: r.end,
-          frayCauses: r.frayCauses,
         });
       }
       default: {

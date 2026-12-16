@@ -14,11 +14,5 @@
       { "fact": "anchor.meeting", "weight": 20 }
     ]
   },
-  "fraysIf": {
-    "all": [
-      { "fact": "boatLeft" },
-      { "not": { "fact": "anchor.meeting" } }
-    ]
-  },
   "afterAnchor": { "lockedThread": "rokko", "endKey": "ui.end.locked_rokko" }
 }

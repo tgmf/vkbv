@@ -12,7 +12,7 @@ export const HINTS = [
   'card',
   'barely',
   'scroll',
-  'fray',
+  'boat_gone',
   'power',
   'notready',
   'morning',
@@ -38,8 +38,8 @@ export interface HintFacts {
   /** Real milliseconds since the first card landed on a protagonist; null before that. */
   sincePinnedOnProtagonist: number | null;
   playhead: number;
-  /** The playhead stands at a fray. */
-  atFray: boolean;
+  /** A watched fact has set `boatGoneSeen`: Marti on the beach after the boat sailed (06 §7). */
+  boatGone: boolean;
   charge: number;
   lureCost: number;
   gazeCost: number;
@@ -65,7 +65,7 @@ export function triggered(f: HintFacts, k: Tuning['flow']): HintId[] {
     card: f.hand > 0,
     barely: f.sincePinnedOnProtagonist !== null && f.sincePinnedOnProtagonist >= k.barelyAfterMs,
     scroll: f.found >= k.scrollCards || f.playhead > k.scrollAfterTick,
-    fray: f.atFray,
+    boat_gone: f.boatGone,
     power: f.charge >= f.lureCost,
     notready: watched(k.notreadyOn),
     morning: watched(k.morningOn),

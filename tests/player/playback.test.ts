@@ -55,7 +55,6 @@ describe('the shuttle (06 §3)', () => {
     expect(forwardLimit(100, limit, 40)).toBe(40);
     expect(forwardLimit(100, limit, 140)).toBe(100);
     expect(forwardLimit(100, limit, null)).toBe(101);
-    expect(forwardLimit(100, { kind: 'fray', tick: 100 }, null)).toBe(100);
     expect(forwardLimit(100, { kind: 'anchor', tick: 85 }, null)).toBe(100);
   });
 

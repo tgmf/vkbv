@@ -9,7 +9,11 @@ import { newDecisionMemo } from '../../src/sim/types';
 
 export const tuning = loadTuning(TUNING_FILE);
 export const TINY_DIR = join(import.meta.dirname, '..', 'fixtures', 'tiny');
-export const tiny: Content = loadChapter(readChapterDir(TINY_DIR), tuning);
+/** The tiny world's offline runs stop after 120 ticks (its day was 120 ticks before Q-1216-6). */
+export const tiny: Content = loadChapter(readChapterDir(TINY_DIR), {
+  ...tuning,
+  runs: { horizonTicks: 120 },
+});
 export const ch1: Content = loadChapter(CHAPTER1_FILES, tuning);
 /**
  * Chapter 1 with the coarse fog knobs used for measuring (minStatePpm 20 000, 2 bands), so fog

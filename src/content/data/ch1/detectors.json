@@ -39,6 +39,10 @@
     {
       "id": "boat_sails", "emits": "boatLeft",
       "kernel": [{ "event": "rainStopped" }, { "holds": { "weather": "dry" }, "forTicks": 120 }]
+    },
+    {
+      "id": "boat_gone_seen", "emits": "boatGoneSeen",
+      "kernel": [{ "holds": { "all": [{ "fact": "boatLeft" }, { "at": "marti", "region": "beach" }] }, "forTicks": 1 }]
     }
   ]
 }

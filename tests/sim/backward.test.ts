@@ -1,8 +1,7 @@
 // The backward pass (03 §14): Bayes over cases, conditioning, the anchor treated as seen, strain
-// and a projection's fray (03 §16).
+// and a projection over the horizon (03 §16).
 import { describe, expect, it } from 'vitest';
 import {
-  aliveChance,
   anchorChance,
   applyEvidence,
   conditionOnAnchor,
@@ -193,38 +192,28 @@ describe('the anchor treated as already seen, strain (03 §14)', () => {
   });
 });
 
-describe('a projection’s fray (03 §16, docs/questions.md M2-12)', () => {
-  it('P(alive) never rises; the fray is the first step after which it is below the floor', () => {
+describe('a projection runs over the horizon (03 §13.1, §16, Q-1216-6)', () => {
+  it('from tick t to t + runs.horizonTicks: no fray, no end of the day', () => {
     const setup = fogSetup(tiny, 1);
-    // poking the bell's special triggers the rite: riteDone, the tiny world's fraysIf, for sure
-    const pins = [cardPin('poke', { object: 'bell' }, 5, true)];
-    let f = initialFog(setup, CATS);
-    let last = aliveChance(f);
-    let first: number | null = null;
-    while (f.tick < tiny.world.ticks) {
-      const t = f.tick;
-      f = fogStep(setup, f, undefined, true, null, pins);
-      const alive = aliveChance(f);
-      // never rises, up to truncation: 1 ppm per case (shares and merges round down)
-      expect(alive).toBeLessThanOrEqual(last + f.cases.length);
-      last = alive;
-      if (first === null && alive < tiny.tuning.fog.frayBelowPpm) first = t;
-    }
-    expect(first).not.toBeNull();
-    expect(first ?? 999).toBeLessThan(tiny.world.ticks);
-    expect(projectToEnd(setup, initialFog(setup, CATS), pins).fray).toBe(first);
-  });
-
-  it('a projection that never reaches the anchor frays at the end; one that may does not fray', () => {
-    const setup = fogSetup(tiny, 1);
+    const H = tiny.tuning.runs.horizonTicks;
     const fog = initialFog(setup, CATS);
-    expect(projectToEnd(setup, fog, []).fray).toBe(tiny.world.ticks);
+    const ticks: number[] = [];
+    const p = projectToEnd(setup, fog, [], (f) => ticks.push(f.tick));
+    expect(p.fog.tick).toBeGreaterThanOrEqual(H);
+    expect(p.fog.tick - H).toBeLessThan(tiny.tuning.fog.stepTicks);
+    expect(ticks.at(-1)).toBe(p.fog.tick);
+    // a projection from a later fog goes just as far past its own tick
+    let later = fog;
+    for (let i = 0; i < 4; i++) later = fogStep(setup, later);
+    const q = projectToEnd(setup, later, []);
+    expect(q.fog.tick).toBeGreaterThanOrEqual(later.tick + H);
+    expect(q.fog.tick - later.tick - H).toBeLessThan(tiny.tuning.fog.stepTicks);
+    // a pin set that may reach the anchor still does
     const may = projectToEnd(setup, fog, [glow, cardPin('rumour', { place: 'street.b' }, 10)]);
-    expect(may.anchor).toBeGreaterThan(tiny.tuning.fog.frayBelowPpm);
-    expect(may.fray).toBeNull();
+    expect(may.anchor).toBeGreaterThan(0);
   });
 
-  it('Chapter 1: a projection that never reaches the anchor frays at the end of the day', () => {
+  it('Chapter 1: the untouched day never reaches the anchor within the horizon', () => {
     // The 05 §5.1 solutions were timed for the old midday rain (docs/questions.md M2-18), so only the
     // untouched day is used here; reaching the anchor is covered on the tiny world above.
     const setup = fogSetup(ch1Coarse, 1);
@@ -234,6 +223,6 @@ describe('a projection’s fray (03 §16, docs/questions.md M2-12)', () => {
     );
     const untouched = projectToEnd(setup, fog, parsePinSets(pinsets, ch1Coarse)['untouched'] ?? []);
     expect(untouched.anchor).toBe(0);
-    expect(untouched.fray).toBe(ch1Coarse.world.ticks);
+    expect(untouched.fog.tick).toBeGreaterThanOrEqual(ch1Coarse.tuning.runs.horizonTicks);
   }, 120_000);
 });

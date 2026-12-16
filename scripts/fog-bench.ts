@@ -55,7 +55,7 @@ let maxStates = 0;
 let lanternMs = 0;
 let windowMs = 0;
 const [from, to] = [140, 380]; // 08:00-12:00, the re-run budget case of 07 §4
-while (fog.tick < c.world.ticks) {
+while (fog.tick < c.tuning.runs.horizonTicks) {
   const tickStart = performance.now();
   if (live.length > 0) {
     // the lantern: one tick of `step` with the live cats, then the fog catches up

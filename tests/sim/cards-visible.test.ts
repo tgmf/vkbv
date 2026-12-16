@@ -18,7 +18,12 @@ const WINDOW = 180; // three hours
 const VISIBLE_PPM = 100_000; // a ghost or an event at 10% or more is drawn plainly
 
 const setup = fogSetup(ch1, SEED);
-const frontier = { story: 0, pastTicks: AT + WINDOW, storylets: mainStorylets(ch1) };
+const frontier = {
+  story: 0,
+  pastTicks: AT + WINDOW,
+  storylets: mainStorylets(ch1),
+  played: AT + WINDOW,
+};
 const base = rerunAll(setup, null, { pins: [], watched: [], frontier });
 
 /** What a frame shows plainly: events at the visible chance, each cat's visible ghosts. */

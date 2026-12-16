@@ -8,9 +8,13 @@ const toMinutes = (hhmm: string): number => {
   return Number.parseInt(h, 10) * 60 + Number.parseInt(m, 10);
 };
 
-/** Clock time of tick t, in minutes after midnight. */
+/** Clock time of tick t, in minutes after midnight: time has no end, days repeat (03 §2). */
 export const clockAt = (c: Content, t: number): number =>
   (toMinutes(c.world.startClock) + t * c.world.tickMinutes) % 1440;
+
+/** The day of tick t, from 1: a day runs from `startClock` to the next `startClock` (03 §2). */
+export const day = (c: Content, t: number): number =>
+  1 + Math.trunc((t * c.world.tickMinutes) / 1440);
 
 /** `[from, to]` inclusive; wraps past midnight when to < from. */
 export function inWindow(c: Content, t: number, [from, to]: readonly [string, string]): boolean {

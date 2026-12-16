@@ -46,7 +46,7 @@ export function checkUnpinned(c: Content, seeds: number[], streams: number[], b1
           if (region !== 'flat')
             expect.fail(`B1: seed ${seed} stream ${stream}: Marti in ${region} at tick ${s.tick}`);
         }
-        if (s.tick >= c.world.ticks) break;
+        if (s.tick >= c.tuning.runs.horizonTicks) break;
         const t = s.tick;
         const next = step(
           c,
@@ -74,7 +74,7 @@ export function randomPins(c: Content, k: number): Pin[] {
   const pins: Pin[] = [];
   const count = 1 + r('count', 4);
   for (let i = 0; i < count; i++) {
-    const tick = r(`tick${i}`, c.world.ticks);
+    const tick = r(`tick${i}`, c.tuning.runs.horizonTicks);
     const id = `r${k}.${i}`;
     if (r(`power${i}`, 5) === 0) {
       const power = c.powers[r(`which${i}`, c.powers.length)]?.id ?? '';

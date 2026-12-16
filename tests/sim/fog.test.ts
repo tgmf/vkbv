@@ -80,7 +80,7 @@ function checkFog(fog: Fog): void {
 describe('chains', () => {
   it('sum to 1 000 000 after every step on the tiny world (whole day) and Chapter 1 (morning)', () => {
     for (const [c, ticks] of [
-      [tiny, tiny.world.ticks],
+      [tiny, tiny.tuning.runs.horizonTicks],
       [ch1Coarse, 120],
     ] as const) {
       const setup = fogSetup(c, 1);

@@ -16,7 +16,7 @@
     { "id": "laundry_baskets", "node": "town.laundry_yard", "nameKey": "obj.laundry_baskets", "storyKey": "story.laundry_baskets", "tags": ["box"] },
 
     { "id": "rusty_chain", "node": "beach.chain_start", "nameKey": "obj.rusty_chain", "storyKey": "story.rusty_chain", "tags": ["curio", "chain"], "onPerceived": { "by": "marti", "emit": "curio.noticed", "fact": "chainNoticed" } },
-    { "id": "upturned_boat", "node": "beach.boat", "nameKey": "obj.upturned_boat", "storyKey": "story.upturned_boat", "tags": ["sheltered"] },
+    { "id": "upturned_boat", "node": "beach.boat", "nameKey": "obj.upturned_boat", "storyKey": "story.upturned_boat", "tags": ["sheltered"], "visibleWhen": { "not": { "fact": "boatLeft" } } },
     { "id": "green_bottle", "node": "beach.tideline", "nameKey": "obj.green_bottle", "storyKey": "story.green_bottle", "tags": ["curio"], "onPerceived": { "by": "marti", "emit": "curio.noticed" } }
   ]
 }

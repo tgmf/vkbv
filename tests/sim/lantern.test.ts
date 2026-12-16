@@ -15,7 +15,7 @@ import {
 } from '../../src/sim/fog';
 import { hashState } from '../../src/sim/hash';
 import { initialState, runHistory } from '../../src/sim/history';
-import { advance, drawEvents, initialWave, lanternFray, type Wave } from '../../src/sim/lantern';
+import { advance, drawEvents, initialWave, type Wave } from '../../src/sim/lantern';
 import { runEffects } from '../../src/sim/effects';
 import type { FogEvent } from '../../src/sim/fog-quantities';
 import { sample } from '../../src/sim/math';
@@ -28,11 +28,11 @@ import { cardPin, ch1, ch1Coarse, makeCtx, powerPin, tiny, TINY_DIR, tuning } fr
 
 const glow = powerPin('glow', 'home.room', 0);
 
-/** Every wave of a run, from tick 0 until `until` or the lantern's fray. */
+/** Every wave of a run, from tick 0 until `until`. */
 function run(setup: FogSetup, w0: Wave, pins: Pin[], followed: string[], until: number): Wave[] {
   const out = [w0];
   let w = w0;
-  while (w.lantern.sim.tick < until && lanternFray(w) === null) {
+  while (w.lantern.sim.tick < until) {
     w = advance(setup, w, pins, followed);
     out.push(w);
   }
@@ -336,35 +336,12 @@ describe('placement (03 §15.1)', () => {
   });
 });
 
-describe('the lantern frays when fraysIf holds in it (03 §16)', () => {
-  it('the tiny world: the rite done, the timeline ends there', () => {
+describe('the lantern never frays (Q-1216-6)', () => {
+  it('the tiny world: the rite done (once its fraysIf), the timeline runs on', () => {
     const setup = fogSetup(tiny, 1);
     const ws = run(setup, initialWave(setup, ['hero']), [glow], ['hero'], 120);
-    const last = ws[ws.length - 1];
-    const fray = last ? lanternFray(last) : null;
-    expect(fray).not.toBeNull();
-    expect(last?.lantern.sim.tick).toBe((fray ?? 0) + 1);
-  });
-});
-
-describe('the lantern frays on the fog’s chance of reaching the anchor (03 §16, M2-16)', () => {
-  /** The tiny wave at tick 7 (off a fog step boundary) with every case's P(dead) set. */
-  const withDead = (dead: number) => {
-    const setup = fogSetup(tiny, 1);
-    let w = initialWave(setup, ['hero']);
-    while (w.lantern.sim.tick < 7) w = advance(setup, w, [], ['hero']);
-    const fog = { ...w.fog, cases: w.fog.cases.map((fc) => ({ ...fc, q: { ...fc.q, dead } })) };
-    return advance(setup, { ...w, fog }, [], ['hero']);
-  };
-
-  it('a likely but unwatched fray does not end the timeline', () => {
-    expect(lanternFray(withDead(600_000))).toBeNull();
-    expect(lanternFray(withDead(1_000_000 - tiny.tuning.fog.frayBelowPpm))).toBeNull();
-  });
-
-  it('it frays once the anchor can be reached with less than fog.frayBelowPpm', () => {
-    const w = withDead(1_000_000 - tiny.tuning.fog.frayBelowPpm + 1);
-    expect(lanternFray(w)).toBe(w.lantern.sim.tick);
+    expect(ws.some((w) => w.lantern.sim.facts.includes('riteDone'))).toBe(true);
+    expect(ws.at(-1)?.lantern.sim.tick).toBe(120);
   });
 });
 
@@ -374,7 +351,7 @@ describe('B1 live (05 §5.2, 03 §18)', () => {
     (seed) => {
       const setup = fogSetup(ch1Coarse, seed);
       let w = initialWave(setup, ['marti']);
-      while (w.lantern.sim.tick < ch1Coarse.world.ticks && lanternFray(w) === null) {
+      while (w.lantern.sim.tick < ch1Coarse.tuning.runs.horizonTicks) {
         w = advance(setup, w, [], ['marti']);
         const m = w.lantern.sim.cats['marti'];
         const node = m ? catNode(m) : '';

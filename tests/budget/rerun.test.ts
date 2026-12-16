@@ -16,7 +16,7 @@ const sets = parsePinSets(PINSETS_FILE, c);
 const card = parsePinSets({ sets: { x: ['box@town.roadworks@140'] } }, c)['x']?.[0];
 const EDIT = 140; // 08:00
 const EDGE = 380; // 12:00
-const frontier = { story: 0, pastTicks: EDGE, storylets: mainStorylets(c) };
+const frontier = { story: 0, pastTicks: EDGE, storylets: mainStorylets(c), played: EDGE };
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
 
 /** One seed: the pin set committed, then the edit previewed; its timings. */

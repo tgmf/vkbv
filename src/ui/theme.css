@@ -658,67 +658,14 @@ mark.drive {
   animation: pulse 0.8s ease-in-out infinite alternate;
 }
 
-.timeline .fray line {
-  stroke: var(--error);
-  stroke-dasharray: 3 3;
+.timeline .day line {
+  stroke: var(--muted);
+  stroke-width: 1;
 }
 
-/* fray causes (06 §3): a mark where each missed requirement came closest; its list on hover or focus */
-.timeline .fray-cause {
-  position: absolute;
-  width: 12px;
-  height: 12px;
-}
-
-.timeline .fray-cause .mark {
-  display: block;
-  width: 8px;
-  height: 8px;
-  margin: 2px;
-  background: var(--error);
-  transform: rotate(45deg);
-}
-
-.timeline .fray-cause .list {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 4px);
-  z-index: 2;
-  display: none;
-  min-width: 18em;
-  padding: 6px 10px;
-  font-size: 0.875rem;
-  background: rgb(52 57 68 / 0.97);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-}
-
-.timeline .fray-cause .list.left {
-  right: 0;
-  left: auto;
-}
-
-.timeline .fray-cause:hover .list,
-.timeline .fray-cause:focus-within .list {
-  display: grid;
-  gap: 2px;
-}
-
-.timeline .fray-cause ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.timeline .fray-never {
-  position: absolute;
-  left: 4px;
-  overflow: hidden;
-  text-align: right;
-  text-overflow: ellipsis;
+.timeline .day text {
+  fill: var(--muted);
   font-size: 0.75rem;
-  color: var(--muted);
-  white-space: nowrap;
 }
 
 .timeline .playhead line {

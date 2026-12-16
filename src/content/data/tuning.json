@@ -21,7 +21,6 @@
     "maxLinks": 2,
     "linkFloorPpm": 50000,
     "contributors": 4,
-    "frayBelowPpm": 1000,
     "exactTolerancePpm": 20000
   },
   "behaviour": {
@@ -60,10 +59,6 @@
     "quickSeeds": 3,
     "minReachPerMille": 1000
   },
-  "fray": {
-    "causeMarks": 3,
-    "causeWindowTicks": 30
-  },
   "vetting": {
     "solutions": ["road_tea", "road_box", "road_both"],
     "requireFacts": [
@@ -86,6 +81,9 @@
   },
   "end": {
     "afterAnchorTicks": 15
+  },
+  "runs": {
+    "horizonTicks": 1440
   },
   "render": {
     "focusLayerHz": 3,

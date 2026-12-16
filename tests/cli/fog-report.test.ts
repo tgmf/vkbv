@@ -37,15 +37,17 @@ describe('npm run sim -- --fog / --projection (M2 item 11)', () => {
           strain ? / live [1-9]\d* .* strain \d+\.\d%$/ : / live [1-9]\d* .* progress \d+$/,
         );
       expect(lines.filter((l) => l.startsWith('  requirements ')).length).toBe(heads(lines).length);
+      const reached = w.lantern.sim.anchor.reachedAt;
       const end =
-        w.fray !== null
-          ? `end: fray at ${hhmm(tiny, w.fray)} (t${w.fray})`
-          : `end: anchor at ${hhmm(tiny, w.lantern.sim.anchor.reachedAt ?? 0)}`;
+        reached !== null
+          ? `end: anchor at ${hhmm(tiny, reached)} (t${reached})`
+          : `end: horizon at ${hhmm(tiny, last)} (t${last})`;
+      if (reached === null) expect(last).toBe(tiny.tuning.runs.horizonTicks);
       expect(lines.at(-1)?.startsWith(end)).toBe(true);
     }
   });
 
-  it('--projection: the fog alone from tick 0, nobody live, then P(anchor) and the fray', () => {
+  it('--projection: the fog alone from tick 0, nobody live, then P(anchor)', () => {
     const lines = fogReport(tiny, 1, pins, 'projection');
     const setup = fogSetup(tiny, 1);
     const start = projectionFog(setup, initialWave(setup, ['hero']));
@@ -53,7 +55,7 @@ describe('npm run sim -- --fog / --projection (M2 item 11)', () => {
     const p = projectToEnd(setup, start, pins, (f) => fogTicks.push(f.tick));
     expect(heads(lines).map(tickOf)).toEqual(expected(fogTicks, p.fog.tick));
     for (const h of heads(lines))
-      expect(h).toMatch(/ live 0 .* alive \d+\.\d% {2}anchor \d+\.\d%$/);
+      expect(h).toMatch(/ live 0 .* anchor \d+\.\d%$/);
     expect(lines.at(-1)?.startsWith(`end: P(anchor) ${pct(p.anchor)} raw, `)).toBe(true);
   });
 });

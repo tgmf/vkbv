@@ -45,9 +45,6 @@ export const TuningSchema = z.strictObject({
     maxLinks: int('Links besides the weather (03 §13.5)').min(0),
     linkFloorPpm: ppm('A lasting meeting effect becomes a link above this, about 5%'),
     contributors: int('Contributor heap size per fact, flag and heard (03 §13.5)').min(1),
-    frayBelowPpm: ppm(
-      'The lantern, and a projection, fray below this chance of reaching the anchor (03 §16)',
-    ),
     exactTolerancePpm: ppm('Tiny-world exactness test tolerance (03 §18)'),
   }),
   behaviour: z.strictObject({
@@ -100,12 +97,6 @@ export const TuningSchema = z.strictObject({
       .min(0)
       .max(1000),
   }),
-  fray: z.strictObject({
-    causeMarks: int('Most fray causes with a tick marked on the timeline (03 §16.1)').min(0),
-    causeWindowTicks: int(
-      'A fray cause lists the pins and watched facts this many ticks before its tick (03 §16.1)',
-    ).min(0),
-  }),
   vetting: z.strictObject({
     solutions: z
       .array(z.string())
@@ -138,6 +129,11 @@ export const TuningSchema = z.strictObject({
   }),
   end: z.strictObject({
     afterAnchorTicks: int('Ticks shown after the meeting').min(0),
+  }),
+  runs: z.strictObject({
+    horizonTicks: int(
+      'Where offline runs, single histories and projections stop when the anchor is not reached: time has no end (03 §2, §13.1)',
+    ).min(1),
   }),
   render: z.strictObject({
     focusLayerHz: int('Focus layer refresh rate, at most 3 (06 §2)').min(1).max(3),

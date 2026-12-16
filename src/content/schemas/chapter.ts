@@ -13,7 +13,6 @@ export const WorldSchema = obj({
   chapter: int,
   status: z.string().optional(),
   startClock: z.string().regex(/^\d\d:\d\d$/),
-  ticks: int.min(1),
   tickMinutes: int.min(1),
   anchor: id,
   engineFacts: z.array(id),
@@ -289,7 +288,6 @@ export const AnchorSchema = obj({
   teaserKey: id,
   imposed: z.boolean(),
   requirements: Requirement,
-  fraysIf: Condition,
   afterAnchor: obj({ lockedThread: id, endKey: id }),
 });
 export type AnchorDef = z.infer<typeof AnchorSchema>;

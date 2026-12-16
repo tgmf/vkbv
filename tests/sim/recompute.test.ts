@@ -1,5 +1,6 @@
-// The re-run (03 §17, 04 §6): the frontier limit, the fray and the end, checkpoints, facts past the
-// edge, the 03 §18 invariants about re-runs; the whole-day run and the projection from the edge.
+// The re-run (03 §17, 04 §6): the frontier limit (with the furthest tick played), the anchor's end,
+// checkpoints, facts past the edge, the 03 §18 invariants about re-runs; the whole-day run and the
+// projection from the edge.
 import { describe, expect, it } from 'vitest';
 import { anchorChance, projectToEnd } from '../../src/sim/backward';
 import { fogSetup, type FogSetup } from '../../src/sim/fog';
@@ -30,8 +31,14 @@ const glowAt = (tick: number, id = 'glow'): Pin => ({
   place: 'home.room',
 });
 
-/** A frontier that never limits: every main storylet seen, the story limit out of reach. */
-const open = (setup: FogSetup): Frontier => ({ story: 1000, pastTicks: 0, storylets: setup.main });
+/** A frontier that never limits before the tiny world's horizon: every main storylet seen, the story
+ * limit out of reach, played to tick 120 (04 §6: the re-run then stops there). */
+const open = (setup: FogSetup): Frontier => ({
+  story: 1000,
+  pastTicks: 0,
+  storylets: setup.main,
+  played: 120,
+});
 
 const req = (pins: Pin[], frontier: Frontier, watched: WatchedFact[] = []): RerunRequest => ({
   pins,
@@ -39,11 +46,11 @@ const req = (pins: Pin[], frontier: Frontier, watched: WatchedFact[] = []): Reru
   frontier,
 });
 
-/** The hero's watched facts of a run from tick 0, one per tick, until `until` or the fray. */
+/** The hero's watched facts of a run from tick 0, one per tick, until `until`. */
 function factsOf(setup: FogSetup, pins: Pin[], until: number): WatchedFact[] {
   const facts: WatchedFact[] = [];
   let w = initialWave(setup, ['hero']);
-  while (w.fray === null && w.lantern.sim.tick < until) {
+  while (w.lantern.sim.tick < until) {
     w = advance(setup, w, pins, ['hero']);
     facts.push(watch(setup, w.lantern.sim, w.tickEvents, w.lantern.live, 'hero'));
   }
@@ -57,7 +64,7 @@ describe('the re-run stops at the frontier limit (04 §6)', () => {
   it('at the tick whose step shows a never-watched main storylet to the hero (M3-2)', () => {
     const setup = fogSetup(tiny, 1);
     const pins = [glowAt(10)];
-    const r = rerunAll(setup, null, req(pins, { story: 1000, pastTicks: 0, storylets: [] }));
+    const r = rerunAll(setup, null, req(pins, { story: 1000, pastTicks: 0, storylets: [], played: 120 }));
     const facts = factsOf(setup, pins, 60);
     const first = facts.findIndex((f) => shows(f, 'lured'));
     expect(first).toBeGreaterThan(0);
@@ -70,7 +77,7 @@ describe('the re-run stops at the frontier limit (04 §6)', () => {
     const seen = rerunAll(
       setup,
       null,
-      req(pins, { story: 1000, pastTicks: 0, storylets: ['lured'] }),
+      req(pins, { story: 1000, pastTicks: 0, storylets: ['lured'], played: 120 }),
     );
     expect(seen.result.edge).toBeGreaterThan(first);
   });
@@ -84,7 +91,7 @@ describe('the re-run stops at the frontier limit (04 §6)', () => {
     const r = rerunAll(
       setup,
       null,
-      req(pins, { story: 0, pastTicks: 10_000, storylets: setup.main }),
+      req(pins, { story: 0, pastTicks: 10_000, storylets: setup.main, played: 0 }),
     );
     expect(r.result.end).toEqual({ kind: 'limit', tick: over - 1 });
   });
@@ -97,13 +104,17 @@ describe('the re-run stops at the frontier limit (04 §6)', () => {
     expect(reach).toBeGreaterThan(0);
     // the story limit holds over the stretch (no new progress before reach + 7)
     expect(all.slice(reach, reach + 8).every((f) => f.progress === 50)).toBe(true);
-    const r = rerunAll(setup, null, req(pins, { story: 50, pastTicks: 7, storylets: setup.main }));
+    const r = rerunAll(
+      setup,
+      null,
+      req(pins, { story: 50, pastTicks: 7, storylets: setup.main, played: 120 }),
+    );
     expect(r.result.end).toEqual({ kind: 'limit', tick: reach + 7 });
   });
 
   it('a new game: story 0, pastTicks 0 gives the edge at 0', () => {
     const setup = fogSetup(tiny, 1);
-    const r = rerunAll(setup, null, req([], { story: 0, pastTicks: 0, storylets: [] }));
+    const r = rerunAll(setup, null, req([], { story: 0, pastTicks: 0, storylets: [], played: 0 }));
     expect(r.result.edge).toBe(0);
     expect(r.result.frames.length).toBe(1);
   });
@@ -119,22 +130,37 @@ describe('the re-run stops at the frontier limit (04 §6)', () => {
   });
 });
 
-describe('the re-run never passes the fray or the chapter’s end (03 §16, §17)', () => {
-  it('ends at the fray when the story limit is never reached', () => {
+describe('the furthest tick played (04 §6, Q-1216-6)', () => {
+  it('when the story limit is not reached by then, the re-run stops at the furthest tick played', () => {
     for (const seed of [1, 2, 3]) {
       const setup = fogSetup(tiny, seed);
-      // the hero lured, the rite done: frays (03 §16); no frontier limit holds it back
-      const frayed = rerunAll(setup, null, req([glowAt(0)], { ...open(setup), pastTicks: 0 }));
-      expect(frayed.result.end.kind).toBe('fray');
-      expect(frayed.result.edge).toBe(frayed.result.end.tick);
-      expect(frayed.result.frames.length).toBe(frayed.result.edge + 1);
-      expect(frayed.edgeWave.lantern.sim.tick).toBe(frayed.result.edge);
+      for (const played of [0, 30, 90]) {
+        const r = rerunAll(setup, null, req([glowAt(0)], { ...open(setup), played }));
+        expect(r.result.end).toEqual({ kind: 'limit', tick: played });
+        expect(r.result.edge).toBe(played);
+        expect(r.result.frames.length).toBe(played + 1); // nothing past the stop is computed
+        expect(r.edgeWave.lantern.sim.tick).toBe(played);
+      }
     }
-    // seed 3 untouched: the rite never happens, the chapter's last tick without the anchor
-    const setup = fogSetup(tiny, 3);
-    const r = rerunAll(setup, null, req([], open(setup)));
-    expect(r.result.end).toEqual({ kind: 'fray', tick: tiny.world.ticks });
-    expect(r.result.frames.length).toBe(tiny.world.ticks + 1);
+  });
+
+  it('a story limit reached after the furthest tick played: the stop is still that tick', () => {
+    const setup = fogSetup(tiny, 1);
+    const pins = [glowAt(0)];
+    const all = rerunAll(setup, null, req(pins, open(setup))).result.frames;
+    const reach = all.findIndex((f) => f.progress >= 50);
+    expect(reach).toBeGreaterThan(2);
+    const short = { story: 50, pastTicks: 7, storylets: setup.main };
+    // reached by the furthest tick played (or at it): pastTicks after reach, as before
+    for (const played of [reach, reach + 3, 100])
+      expect(rerunAll(setup, null, req(pins, { ...short, played })).result.end).toEqual({
+        kind: 'limit',
+        tick: reach + 7,
+      });
+    // not yet reached at the furthest tick played: stops there, and live playback goes on from it
+    expect(
+      rerunAll(setup, null, req(pins, { ...short, played: reach - 2 })).result.end,
+    ).toEqual({ kind: 'limit', tick: reach - 2 });
   });
 });
 
@@ -226,12 +252,12 @@ describe('re-run properties (20 random pin sets)', () => {
       const near = rerunAll(
         setup,
         null,
-        req(pins, { story: 0, pastTicks: 10, storylets: setup.main }),
+        req(pins, { story: 0, pastTicks: 10, storylets: setup.main, played: 0 }),
       );
       const far = rerunAll(
         setup,
         null,
-        req(pins, { story: 0, pastTicks: 40, storylets: setup.main }),
+        req(pins, { story: 0, pastTicks: 40, storylets: setup.main, played: 0 }),
       );
       const from = near.result.edge;
       const to = far.result.edge;
@@ -349,7 +375,7 @@ describe('watched facts past the new edge (03 §15.5, 04 §4)', () => {
     const cut = rerunAll(
       setup,
       null,
-      req(pins, { story: 50, pastTicks: 20 - 6, storylets: setup.main }, watched),
+      req(pins, { story: 50, pastTicks: 20 - 6, storylets: setup.main, played: 40 }, watched),
     );
     const edge = cut.result.edge;
     expect(edge).toBe(20); // reach is tick 6 on seed 1 (the probe in the frontier tests)
@@ -362,21 +388,23 @@ describe('watched facts past the new edge (03 §15.5, 04 §4)', () => {
     const r = rerunAll(
       setup,
       null,
-      req(pins, { story: 50, pastTicks: 14, storylets: setup.main }, paid),
+      req(pins, { story: 50, pastTicks: 14, storylets: setup.main, played: 40 }, paid),
     );
     expect(r.result.breaks.map((f) => f.tick)).toEqual([30]);
   });
 });
 
 describe('the whole-day run and the projection from the edge (03 §13.1, §14)', () => {
-  it('the whole-day run is the re-run with no frontier limit', () => {
+  it('the whole-day run is the re-run with no frontier limit, to the horizon', () => {
     for (const seed of [1, 3]) {
       const setup = fogSetup(tiny, seed);
       const w = wholeDayRun(setup, [glowAt(0)]);
+      expect(w.lantern.sim.anchor.reachedAt).toBeNull();
+      expect(w.lantern.sim.tick).toBe(tiny.tuning.runs.horizonTicks);
+      // the re-run played to the same tick stops there, on the same wave
       const r = rerunAll(setup, null, req([glowAt(0)], open(setup)));
-      // the whole-day run stops on the wave that holds the fray; the re-run's edge is the fray tick
-      expect(r.result.end.kind).toBe('fray');
-      expect(w.fray).toBe(r.result.end.tick);
+      expect(r.result.end).toEqual({ kind: 'limit', tick: w.lantern.sim.tick });
+      expect(canonicalJson(r.edgeWave)).toBe(canonicalJson(w));
     }
   });
 
@@ -409,13 +437,14 @@ describe('the whole-day run and the projection from the edge (03 §13.1, §14)',
     const setup = fogSetup(tiny, 1);
     const pins = [glowAt(0)];
     const r = rerunAll(setup, null, {
-      ...req(pins, { story: 50, pastTicks: 10, storylets: setup.main }),
+      ...req(pins, { story: 50, pastTicks: 10, storylets: setup.main, played: 120 }),
       strain: true,
     });
     const w = r.edgeWave;
     expect(w.lantern.sim.facts).toContain('heroOut');
     const proj = projectFrom(setup, w, pins);
-    expect(proj.fog.tick).toBeGreaterThanOrEqual(tiny.world.ticks);
+    // from the edge's fog (its last step boundary) over the horizon
+    expect(proj.fog.tick).toBeGreaterThanOrEqual(w.fog.tick + tiny.tuning.runs.horizonTicks);
     for (const fc of proj.fog.cases) {
       for (const f of w.lantern.sim.facts) expect(fc.q.facts[f]).toBe(PPM);
       for (const id of w.lantern.live) expect(fc.cats[id]).toBeDefined();

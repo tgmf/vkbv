@@ -1,7 +1,6 @@
 {
   "chapter": 0,
   "startClock": "06:00",
-  "ticks": 120,
   "tickMinutes": 1,
   "anchor": "anchor.met",
   "engineFacts": [

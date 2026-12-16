@@ -95,7 +95,7 @@ describe('save, reload, continue (04 §9)', () => {
     expect(got?.settings).toEqual({ ...settings, telemetry: true });
   });
 
-  it('a v 2 save (before M8.4) loads as v 3: afterglow 0, unique cards out of spent (04 §9)', () => {
+  it('a v 2 save (before M8.4) loads as v 4: afterglow 0, unique cards out of spent, played 0 (04 §9)', () => {
     const d = driver(files);
     d.start(1, 1);
     const poke = tiny.card['poke'];
@@ -115,9 +115,12 @@ describe('save, reload, continue (04 §9)', () => {
       special: false,
     };
     // v 2 spent unique cards under every rule: poke with its pin in the log, scare without
+    const { story, pastTicks, storylets } = d.player.frontier;
+    const v3Frontier = { story, pastTicks, storylets };
     const v2 = {
       ...d.player,
       afterglow: undefined,
+      frontier: v3Frontier,
       v: 2,
       pins: [pin],
       nextSeq: 2,
@@ -131,7 +134,7 @@ describe('save, reload, continue (04 §9)', () => {
     const got = deserialize(JSON.stringify({ player: v2, settings }), unique);
     expect(got?.player).toEqual({
       ...d.player,
-      v: 3,
+      v: 4,
       afterglow: 0,
       pins: [pin],
       nextSeq: 2,
@@ -145,6 +148,25 @@ describe('save, reload, continue (04 §9)', () => {
     // a v 2 save carrying afterglow is not a v 2 save
     expect(
       deserialize(JSON.stringify({ player: { ...v2, afterglow: 0 }, settings }), unique),
+    ).toBeNull();
+  });
+
+  it('a v 3 save (M8.4) loads as v 4: played is its latest watched fact’s tick (04 §9)', () => {
+    const d = driver(files);
+    d.start(1, 1);
+    d.playTo(20);
+    d.scrubTo(8);
+    expect(d.player.frontier.played).toBe(20);
+    const { story, pastTicks, storylets } = d.player.frontier;
+    const v3 = { ...d.player, v: 3, frontier: { story, pastTicks, storylets } };
+    const got = deserialize(JSON.stringify({ player: v3, settings }), tiny);
+    // the fact of the tick just played is that tick's predecessor: the latest is 19 at playhead 20
+    const latest = Math.max(...d.player.watched.map((f) => f.tick));
+    expect(latest).toBe(19);
+    expect(got?.player).toEqual({ ...d.player, frontier: { ...d.player.frontier, played: latest } });
+    // a v 3 save carrying played is not a v 3 save
+    expect(
+      deserialize(JSON.stringify({ player: { ...v3, frontier: d.player.frontier }, settings }), tiny),
     ).toBeNull();
   });
 });

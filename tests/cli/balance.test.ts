@@ -10,7 +10,7 @@ const seeds = (
   f: (i: number) => {
     out?: Record<string, boolean>;
     road?: number[];
-    frayed?: Record<string, boolean>;
+    reached?: Record<string, boolean>;
   },
 ): SeedBalance[] =>
   Array.from({ length: n }, (_, i) => {
@@ -20,7 +20,7 @@ const seeds = (
       vetted: i + 1,
       out: x.out ?? {},
       road: Object.fromEntries(names.map((name, k) => [name, x.road?.[k] ?? 0])),
-      frayed: x.frayed ?? {},
+      reached: x.reached ?? {},
     };
   });
 
@@ -65,7 +65,7 @@ describe('balance (05 §5.2)', () => {
   it('B6, B7: at least 45 of 50 seeds', () => {
     const runs = (k: number) =>
       seeds(50, (i) => ({
-        frayed: { road_tea: i < k, road_box: i < k, road_both: i < k, late_lure: i >= k },
+        reached: { road_tea: i >= k, road_box: i >= k, road_both: i >= k, late_lure: i < k },
       }));
     expect(row(runs(5), 'B6')).toMatchObject({ pass: true, measured: '45/50' });
     expect(row(runs(6), 'B6', 2)).toMatchObject({ pass: false, against: [1, 2, 3, 4, 5, 6] });

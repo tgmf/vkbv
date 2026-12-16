@@ -65,7 +65,9 @@ export async function day(glowAt: number, charge = 100): Promise<{ game: Game; s
     charge,
     revealed: tiny.nodes.map((n) => n.id).sort(),
     cards: { ...newGame(tiny, 1, 1).cards, poke: { zone: 'hand' }, shift: { zone: 'hand' } },
-    frontier: { story: 50, pastTicks: 7, storylets: mainStorylets(tiny) },
+    // played to tick 120 once (a save after scrolling back): the furthest tick played never stops
+    // these re-runs before reach + pastTicks
+    frontier: { story: 50, pastTicks: 7, storylets: mainStorylets(tiny), played: 120 },
   };
   game.resume(p);
   await settle();

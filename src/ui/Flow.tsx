@@ -48,7 +48,7 @@ function anchorOf(game: Game, id: HintId): string {
     card: 'hand',
     barely: 'charge',
     scroll: 'timeline',
-    fray: 'timeline',
+    boat_gone: 'timeline',
     power: `power-${lure}`,
     notready: 'journal-hooks',
     morning: 'timeline',

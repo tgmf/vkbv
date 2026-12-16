@@ -8,7 +8,6 @@
 import { createStore, markRaw } from 'solid-js';
 import type {
   Frame,
-  FrayCause,
   Pin,
   RecomputeResult,
   SimClient,
@@ -65,6 +64,7 @@ import {
   type HintState,
 } from './hints';
 import type { Track } from '../telemetry';
+import { dayOf } from './clock';
 import { storyDots } from './story';
 
 /**
@@ -101,8 +101,6 @@ export interface View extends PlayerView {
   /** The last re-run's debug numbers and reopened facts (06 §10, the Wave tab); null before one. */
   stats: RerunStats | null;
   reopened: WatchedFact[];
-  /** Where a frayed timeline came closest to each requirement it missed (03 §16.1). */
-  frayCauses: FrayCause[];
 }
 
 /** A line shown as a speech bubble (06 §2), its text key not yet through t(). */
@@ -144,7 +142,7 @@ export interface Feedback {
   /** Pins the edit left ahead of the new edge that were not ahead before: they slide into the waiting
    * stack (06 §6). */
   ahead: string[];
-  /** The timeline's end changed kind (to or from fray or anchor). */
+  /** The timeline's end changed kind (to or from the anchor). */
   endChanged: boolean;
   until: number;
 }
@@ -300,9 +298,6 @@ export interface UiState {
   /** The tuning the game runs with (the debug panel's Tuning tab). */
   tuning: Tuning;
   strainRunning: boolean;
-  /** The fray's cause marks show: from when the playhead first reaches a fray until the timeline no
-   * longer ends at one (06 §3). */
-  frayMarks: boolean;
 }
 
 const emptyView = (): View => ({
@@ -314,7 +309,6 @@ const emptyView = (): View => ({
   streamedUpTo: null,
   stats: null,
   reopened: [],
-  frayCauses: [],
 });
 
 const viewOf = (r: RecomputeResult): View => ({
@@ -326,9 +320,10 @@ const viewOf = (r: RecomputeResult): View => ({
   streamedUpTo: null,
   stats: r.stats,
   reopened: r.reopened,
-  frayCauses: r.frayCauses,
 });
 
+/** The fact Chapter 1's `boat_gone` hint watches for (06 §7: detector `boat_gone_seen`). */
+const BOAT_GONE_FACT = 'boatGoneSeen';
 const BEHIND_TICKS = 30; // `card_played.behindLimit`, `scroll_back` (07 §6)
 const RECOMPUTE_EVERY = 10; // `recompute` events: every 10th, and every one over budget (07 §6)
 
@@ -391,9 +386,10 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
   let heldWithOther = false;
   let endOpen = false;
   let endClosed = false;
-  let states: { watched: readonly WatchedFact[]; set: Set<string> } = {
+  let states: { watched: readonly WatchedFact[]; set: Set<string>; boatGone: boolean } = {
     watched: [],
     set: new Set(),
+    boatGone: false,
   };
   // M8: telemetry's counters for this page load (07 §6)
   const counts = {
@@ -421,8 +417,13 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
   const watchedStates = new Set<string>(); // `story_watched`: first time in this session
   let maxPlayed = 0; // the highest tick ever played through (`behindLimit`)
   let back: { from: number; to: number } | null = null; // a backward move under way (`scroll_back`)
-  let wasAtFray = false;
-  let frayMarks = false;
+  let dayReached = 1; // the highest day playback has reached (`day_reached`, Q-1216-6)
+  /** Playback has gone through tick t: the highest tick played, and each new day it reaches. */
+  const playedTo = (t: number) => {
+    maxPlayed = Math.max(maxPlayed, t);
+    for (let d = dayReached + 1; d <= dayOf(c, maxPlayed); d++) track('day_reached', { day: d, tick: t });
+    dayReached = Math.max(dayReached, dayOf(c, maxPlayed));
+  };
   let hadAnchor = false;
   let strainRunning = false;
   // the Perf tab (06 §10)
@@ -485,7 +486,6 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     seen: [],
     tuning: markRaw(c.tuning),
     strainRunning: false,
-    frayMarks: false,
   });
   const sync = () => {
     const targets = targetsNow();
@@ -528,7 +528,6 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
       d.seen = markRaw(seen);
       d.tuning = markRaw(c.tuning);
       d.strainRunning = strainRunning;
-      d.frayMarks = frayMarks;
     });
   };
 
@@ -551,6 +550,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
       states = {
         watched: player.watched,
         set: new Set(player.watched.flatMap((f) => f.summary.storylets)),
+        boatGone: player.watched.some((f) => f.summary.factsSet.includes(BOAT_GONE_FACT)),
       };
     return {
       playing: phase === 'play',
@@ -562,8 +562,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
       sincePinnedOnProtagonist:
         pinnedOnProtagonistAt === null ? null : nowMs - pinnedOnProtagonistAt,
       playhead: player.playhead,
-      atFray:
-        view.end.kind === 'fray' && view.streamedUpTo === null && player.playhead === view.edge,
+      boatGone: states.boatGone,
       charge: player.charge,
       lureCost: costOf(lureId),
       gazeCost: costOf(gazeId),
@@ -745,7 +744,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
   function started(): void {
     maxPlayed = player.watched.reduce((a, f) => Math.max(a, f.tick), 0);
     hadAnchor = player.anchorWatched;
-    wasAtFray = false;
+    dayReached = dayOf(c, maxPlayed);
     back = null;
     const info = opts.info?.() ?? { build: 'test', viewport: '' };
     track('session_start', {
@@ -1097,7 +1096,6 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
         edge: reply.edge,
         end: reply.end,
         gazeFacts: [...view.gazeFacts, ...reply.gazeFacts],
-        frayCauses: reply.frayCauses,
       };
       spanTo(view.edge, until, false);
     }
@@ -1119,7 +1117,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     // a tick played: afterglow returns into charge (04 §7)
     player = playedTick(moved ? { ...r.player, playhead: Math.min(at, view.edge) } : r.player);
     // telemetry (07 §6): each storylet state watched the first time, the anchor
-    maxPlayed = Math.max(maxPlayed, reply.fact.tick + 1);
+    playedTo(reply.fact.tick + 1);
     for (const st of reply.fact.summary.storylets)
       if (!watchedStates.has(st)) {
         watchedStates.add(st);
@@ -1152,7 +1150,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     const limit = forwardLimit(view.edge, view.end, view.streamedUpTo);
     if (t + 1 > limit) {
       acc = 0;
-      if (view.streamedUpTo === null && t >= view.edge) shuttle = PAUSED; // the end, or the fray
+      if (view.streamedUpTo === null && t >= view.edge) shuttle = PAUSED; // the anchor's end
       return;
     }
     if (!watch) {
@@ -1166,7 +1164,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     if (factAt(t) && t + 1 <= view.edge) {
       const r = advance(player, view, c, { fact: null });
       if (!r.error) player = playedTick(r.player); // a tick played (04 §7)
-      maxPlayed = Math.max(maxPlayed, t + 1);
+      playedTo(t + 1);
       shown = [...shown, ...linesOf(t, nowMs + BUBBLE_MS)];
       return;
     }
@@ -1288,23 +1286,9 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
         }
         return;
       }
-      // M8: telemetry's backward moves and the fray
+      // M8: telemetry's backward moves
       if (player.playhead < lastHead) back = { from: back?.from ?? lastHead, to: player.playhead };
       else if (back && player.playhead > back.to) flushBack();
-      const atFray =
-        view.end.kind === 'fray' && view.streamedUpTo === null && player.playhead === view.edge;
-      if (atFray && !wasAtFray)
-        track('fray_seen', {
-          tick: player.playhead,
-          causes: view.frayCauses.filter((x) => x.tick !== null).length,
-          neverClose: view.frayCauses.filter((x) => x.tick === null).length,
-        });
-      wasAtFray = atFray;
-      const marks = atFray || (frayMarks && view.end.kind === 'fray');
-      if (marks !== frayMarks && view.streamedUpTo === null) {
-        frayMarks = marks;
-        sync();
-      }
       // M7: what the hints read, the hints, the end screen, saving during playback
       if (player.playhead < lastHead) ticksAfterBack ??= 0;
       else if (ticksAfterBack !== null) ticksAfterBack += player.playhead - lastHead;

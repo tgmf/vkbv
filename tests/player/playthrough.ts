@@ -59,10 +59,13 @@ export function playthrough(rule: 'pinned' | 'spent' | 'discard', vetLive: boole
     ).error,
   ).toBe('placeNotRevealed');
 
-  // 4. Play on: the rain starts (the charge floor), the boat leaves, the timeline frays.
-  d.playTo(2000);
-  expect(d.view.end).toEqual({ kind: 'fray', tick: 1075 });
-  expect(d.player.playhead).toBe(1075);
+  // 4. Play on past midnight into day 2: the rain starts (the charge floor), the boat leaves, and
+  // the night and the next day go on (no fray, Q-1216-6).
+  const DAY2 = 1440 / d.c.world.tickMinutes; // day 2 starts 24 hours after 05:40
+  d.playTo(DAY2 + 60);
+  expect(d.view.end).toEqual({ kind: 'limit', tick: DAY2 + 60 });
+  expect(d.player.playhead).toBe(DAY2 + 60);
+  expect(d.player.frontier.played).toBe(DAY2 + 60);
   expect(d.player.paid).toContain('rain');
   expect(d.player.charge).toBe(100);
   expect(d.player.anchorWatched).toBe(false);
@@ -77,7 +80,7 @@ export function playthrough(rule: 'pinned' | 'spent' | 'discard', vetLive: boole
   expect(lure.notice?.alert).toBe(false); // nothing paid reopens, no pin moves
   // every fact from the lure on reopens, all unpaid: his own part changes at once (he heads for
   // the door), and those past the new edge reopen without a test
-  expect(d.player.marks.changedUnwatched).toHaveLength(1075 - 715);
+  expect(d.player.marks.changedUnwatched).toHaveLength(DAY2 + 60 - 715);
   d.playTo(2000);
 
   // 6–8. He walks out, the town is revealed, the road is blocked, he follows the chain: the strike.
@@ -116,7 +119,8 @@ export function playthrough(rule: 'pinned' | 'spent' | 'discard', vetLive: boole
     expect(d.player.reshuffles).toBe(1);
     expect(zones(d.player.cards, ['something_shiny', 'sudden_flea'])).toEqual(['hand', 'hand']);
   }
-  // no hook was voiced on this seed: empty_teapot was never found
-  expect(d.player.journal.hooks).toEqual([]);
+  // the only hook voiced is sunbeamTax, on the morning of day 2 (tick 1486, played in step 4): the
+  // teaCraving hook never is on this seed, so empty_teapot was never found
+  expect(d.player.journal.hooks).toEqual(['sunbeamTax']);
   expect(d.player.cards['empty_teapot']?.zone).toBe('unfound');
 }

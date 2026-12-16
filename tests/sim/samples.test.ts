@@ -9,8 +9,13 @@ import { dist2 } from '../../src/sim/space';
 import type { Frontier, Ghost, Pin } from '../../src/sim/types';
 import { ch1Coarse, powerPin, tiny } from './helpers';
 
-const open = (setup: FogSetup): Frontier => ({ story: 1000, pastTicks: 0, storylets: setup.main });
-const fresh: Frontier = { story: 0, pastTicks: 0, storylets: [] };
+const open = (setup: FogSetup): Frontier => ({
+  story: 1000,
+  pastTicks: 0,
+  storylets: setup.main,
+  played: setup.c.tuning.runs.horizonTicks,
+});
+const fresh: Frontier = { story: 0, pastTicks: 0, storylets: [], played: 0 };
 const glow = (): Pin => powerPin('glow', 'home.room', 3);
 
 /** Each trajectory's ghost of a cat at tick t, or null where the cat is live there. */
@@ -122,7 +127,7 @@ describe('samples (03 §16, M5-1)', () => {
     const tl = rerunAll(setup, null, {
       pins: [],
       watched: [],
-      frontier: { story: 0, pastTicks: 300, storylets: setup.main }, // edge 05:40 + 300
+      frontier: { story: 0, pastTicks: 300, storylets: setup.main, played: 300 }, // edge 05:40 + 300
     });
     // over the morning, the fogged cats' trajectories spread over several ghosts at some ticks …
     const fogged = ch1Coarse.cats.map((x) => x.id).filter((id) => id !== 'marti');

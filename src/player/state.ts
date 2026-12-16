@@ -18,7 +18,7 @@ import { followedCats } from '../sim/readers';
 export type CardZone = 'unfound' | 'hand' | 'pinned' | 'spent' | 'draw' | 'discard';
 
 export interface PlayerState {
-  v: 3; // 3 since M8.4 (afterglow; unique cards are never spent)
+  v: 4; // 3: afterglow (M8.4); 4: frontier.played (M8.4.1)
   seedRequested: number;
   seed: number; // after seed vetting (04 §2)
   pins: Pin[]; // the log, sorted by (tick, seq)
@@ -63,7 +63,7 @@ export function newGame(c: Content, seedRequested: number, seed: number): Player
   for (const card of c.cards) cards[card.id] = { zone: 'unfound' };
   const open = c.regions.filter((r) => r.revealedAtStart).map((r) => r.id);
   return {
-    v: 3,
+    v: 4,
     seedRequested,
     seed,
     pins: [],
@@ -82,7 +82,7 @@ export function newGame(c: Content, seedRequested: number, seed: number): Player
       .map((n) => n.id)
       .sort(),
     journal: { hooks: [], stories: [] },
-    frontier: { story: 0, pastTicks: 0, storylets: [] },
+    frontier: { story: 0, pastTicks: 0, storylets: [], played: 0 },
     anchorWatched: false,
     playhead: 0,
     marks: { changedUnwatched: [] },

@@ -243,7 +243,7 @@ export function parsePinSets(data: unknown, c: Content): Record<string, Pin[]> {
       const tick = Number(tickText);
       const id = `${name}.${seq}`;
       const where = `pinsets.json: ${name}: ${text}`;
-      if (!Number.isInteger(tick) || tick < 0 || tick >= c.world.ticks)
+      if (!Number.isInteger(tick) || tick < 0 || tick >= c.tuning.runs.horizonTicks)
         problems.push(`${where}: bad tick`);
       if (c.power[what]) {
         if (!c.node[target]) problems.push(`${where}: unknown place ${target}`);

@@ -34,7 +34,7 @@ export function describe(e: SimEvent): string {
     case 'fact':
       return e.fact;
     case 'anchor':
-      return e.reached ? 'reached' : 'dead';
+      return 'reached';
   }
 }
 

@@ -26,7 +26,7 @@ const quiet: HintFacts = {
   found: 0,
   sincePinnedOnProtagonist: null,
   playhead: 0,
-  atFray: false,
+  boatGone: false,
   charge: 0,
   lureCost: 100,
   gazeCost: 40,
@@ -52,7 +52,7 @@ const cases: Record<Exclude<HintId, 'watch'>, [Partial<HintFacts>, Partial<HintF
     { found: k.scrollCards - 1, playhead: k.scrollAfterTick },
     { found: k.scrollCards - 1, playhead: k.scrollAfterTick + 1 },
   ],
-  fray: [{ atFray: false }, { atFray: true }],
+  boat_gone: [{ boatGone: false }, { boatGone: true }],
   power: [{ charge: 99 }, { charge: 100 }],
   notready: [
     { watchedStates: new Set(['door_lure.at_door']) },
@@ -72,7 +72,7 @@ const cases: Record<Exclude<HintId, 'watch'>, [Partial<HintFacts>, Partial<HintF
 
 describe('hint triggers (06 §7)', () => {
   it('none before the day starts; `watch` as soon as it has', () => {
-    expect(triggered({ ...quiet, playing: false, atFray: true }, k)).toEqual([]);
+    expect(triggered({ ...quiet, playing: false, boatGone: true }, k)).toEqual([]);
     expect(triggered(quiet, k)).toEqual(['watch']);
   });
 
@@ -106,16 +106,16 @@ describe('one at a time, once per playthrough', () => {
     step(['watch', 'card'], 0);
     expect(s.visible?.id).toBe('watch');
     expect(seen).toEqual(['watch']);
-    step(['watch', 'card', 'fray'], 500); // still visible; nothing new joins twice
-    expect([s.visible?.id, s.queue]).toEqual(['watch', ['card', 'fray']]);
-    step(['watch', 'card', 'fray'], 1000); // time is up: the next one shows
-    expect([s.visible?.id, s.queue]).toEqual(['card', ['fray']]);
+    step(['watch', 'card', 'boat_gone'], 500); // still visible; nothing new joins twice
+    expect([s.visible?.id, s.queue]).toEqual(['watch', ['card', 'boat_gone']]);
+    step(['watch', 'card', 'boat_gone'], 1000); // time is up: the next one shows
+    expect([s.visible?.id, s.queue]).toEqual(['card', ['boat_gone']]);
     s = dismissHint(s); // dismissed: the next one shows at once
     step([], 1001);
-    expect([s.visible?.id, s.queue]).toEqual(['fray', []]);
+    expect([s.visible?.id, s.queue]).toEqual(['boat_gone', []]);
     s = dismissHint(s);
-    step(['watch', 'card', 'fray'], 2000); // their triggers still hold, but each was seen
-    expect([s.visible, s.queue, seen]).toEqual([null, [], ['card', 'fray', 'watch']]);
+    step(['watch', 'card', 'boat_gone'], 2000); // their triggers still hold, but each was seen
+    expect([s.visible, s.queue, seen]).toEqual([null, [], ['boat_gone', 'card', 'watch']]);
   });
 
   it('a hint seen in an earlier session (a reload) never shows again', () => {

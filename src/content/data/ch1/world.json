@@ -2,7 +2,6 @@
   "chapter": 1,
   "status": "test-slice: placeholder chaos, not canon",
   "startClock": "05:40",
-  "ticks": 1140,
   "tickMinutes": 1,
   "anchor": "anchor.meeting",
   "engineFacts": ["rainStarted", "rainStopped"],

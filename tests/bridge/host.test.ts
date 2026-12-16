@@ -29,8 +29,9 @@ const rumourAt = (tick: number, seq: number): Pin => ({
   special: false,
 });
 const setup = fogSetup(loadChapter(chapter, tuning), 1);
-/** A frontier that never limits: the re-run goes to the fray or the end. */
-const open: Frontier = { story: 1000, pastTicks: 0, storylets: setup.main };
+/** A frontier that never limits up to tick 120 (the tiny world's old day): the story limit is never
+ * reached, so the re-run stops at `played` (04 §6). */
+const open: Frontier = { story: 1000, pastTicks: 0, storylets: setup.main, played: 120 };
 const recompute = (
   pins: Pin[],
   preview: boolean,
@@ -227,7 +228,7 @@ describe('the worker host (02 §3)', () => {
     const h = harness();
     const none = h.send({ kind: 'observe', tick: 0, cat: 'hero' });
     expect(h.last(none)?.kind).toBe('error');
-    const fresh: Frontier = { story: 0, pastTicks: 0, storylets: [] };
+    const fresh: Frontier = { story: 0, pastTicks: 0, storylets: [], played: 0 };
     const run = h.send({ ...recompute([glow], false), frontier: fresh });
     h.drain();
     expect(h.resultOf(run).edge).toBe(0); // a new game
@@ -245,7 +246,7 @@ describe('the worker host (02 §3)', () => {
       facts.push(m.fact);
     }
     // the same facts and frames as a re-run that runs to the same tick
-    const seen: Frontier = { story: 1000, pastTicks: 0, storylets: setup.main };
+    const seen: Frontier = { story: 1000, pastTicks: 0, storylets: setup.main, played: 120 };
     const re = rerunAll(setup, null, { pins: [glow], watched: [], frontier: seen });
     expect(facts).toEqual(re.views.slice(0, 64).map((v) => v['hero']));
     // behind the edge: the fact the timeline holds, no frames, the edge unchanged
@@ -267,7 +268,7 @@ describe('the worker host (02 §3)', () => {
 
   it('observe sends the samples that changed: the new edge’s, or all after a placement', () => {
     const h = harness();
-    const fresh: Frontier = { story: 0, pastTicks: 0, storylets: [] };
+    const fresh: Frontier = { story: 0, pastTicks: 0, storylets: [], played: 0 };
     h.send({ ...recompute([glow], false), frontier: fresh });
     h.drain();
     let samples: unknown[] = [];
@@ -279,7 +280,7 @@ describe('the worker host (02 §3)', () => {
       if (m.samples.from < t + 1) redrawn += 1;
       samples = [...samples.slice(0, m.samples.from), ...m.samples.ticks];
     }
-    const seen: Frontier = { story: 1000, pastTicks: 0, storylets: setup.main };
+    const seen: Frontier = { story: 1000, pastTicks: 0, storylets: setup.main, played: 120 };
     const re = rerunAll(setup, null, { pins: [glow], watched: [], frontier: seen });
     expect(samples).toHaveLength(41);
     expect(redrawn).toBeGreaterThan(0); // the glow brings the hero out, where it places cats

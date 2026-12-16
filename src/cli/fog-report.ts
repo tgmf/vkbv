@@ -1,17 +1,17 @@
 // The wave hour by hour (M2 item 11): `npm run sim -- --fog` prints a whole-day run (03 §13.1, the
-// lantern from tick 0 to the end with no frontier limit), `--projection` the fog alone from tick 0.
-// At tick 0, each hour's first tick and the last: cases, live cats, fog states; each requirement item
-// and the progress they make; each storylet state with a chance; with `strain`, strain (a projection
-// from that tick to the end: slow, minutes on Chapter 1); for the projection, P(alive) and P(anchor)
-// so far. Then how it ends.
+// lantern from tick 0 to the anchor's end or the horizon, no frontier limit), `--projection` the fog
+// alone from tick 0 over the horizon. At tick 0, each hour's first tick and the last: cases, live cats,
+// fog states; each requirement item and the progress they make; each storylet state with a chance;
+// with `strain`, strain (a projection from that tick over the horizon: slow, minutes on Chapter 1);
+// for the projection, P(anchor) so far. Then how it ends.
 import type { Requirement } from '../content/schemas/chapter';
-import { aliveChance, anchorChance, projectToEnd } from '../sim/backward';
+import { anchorChance, projectToEnd } from '../sim/backward';
 import { fogSetup, type Fog } from '../sim/fog';
 import { INACTIVE } from '../sim/fog-quantities';
 import { progressOf, requirementChances, requirementItems, storyletChances } from '../sim/frames';
 import { initialWave, type LanternState, type Wave } from '../sim/lantern';
 import { followedCats } from '../sim/readers';
-import { fogStateCount, projectFrom, projectionFog, wholeDayRun } from '../sim/recompute';
+import { fogStateCount, projectFrom, projectionFog, runEnd, wholeDayRun } from '../sim/recompute';
 import { hhmm } from '../sim/space';
 import type { Content, Pin, SimState } from '../sim/types';
 
@@ -76,14 +76,8 @@ export function fogReport(
       );
     const w = wholeDayRun(setup, pins, (x) => lanternBlock(x));
     lanternBlock(w, true);
-    const reached = w.lantern.sim.anchor.reachedAt;
-    const end =
-      w.fray !== null
-        ? `fray at ${hhmm(c, w.fray)} (t${w.fray})`
-        : reached !== null
-          ? `anchor at ${hhmm(c, reached)} (t${reached})`
-          : `chapter end at ${hhmm(c, w.lantern.sim.tick)} (t${w.lantern.sim.tick})`;
-    lines.push(`end: ${end}`);
+    const end = runEnd(w);
+    lines.push(`end: ${end.kind} at ${hhmm(c, end.tick)} (t${end.tick})`);
     return lines;
   }
 
@@ -93,16 +87,15 @@ export function fogReport(
       f,
       setup.base,
       null,
-      () => `  alive ${pct(aliveChance(f))}  anchor ${pct(anchorChance(setup, f))}`,
+      () => `  anchor ${pct(anchorChance(setup, f))}`,
       last,
     );
   const start = projectionFog(setup, initialWave(setup, followedCats(c)));
   fogBlock(start);
   const p = projectToEnd(setup, start, pins, (f) => fogBlock(f));
   fogBlock(p.fog, true);
-  const fray = p.fray === null ? 'never' : `${hhmm(c, p.fray)} (t${p.fray})`;
   lines.push(
-    `end: P(anchor) ${pct(p.anchor)} raw, ${pct(anchorChance(setup, p.conditioned))} conditioned; frays ${fray}`,
+    `end: P(anchor) ${pct(p.anchor)} raw, ${pct(anchorChance(setup, p.conditioned))} conditioned`,
   );
   return lines;
 }

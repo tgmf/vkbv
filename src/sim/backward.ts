@@ -1,5 +1,5 @@
 // The backward pass (03 §14): evidence at the fog's present weighs its cases by Bayes' rule and
-// conditions what it is about; the anchor treated as already seen; strain and a projection's fray.
+// conditions what it is about; the anchor treated as already seen; strain.
 // Smoothing of earlier fog steps (§14 step 3) is left to frame requests, as §14 allows: nothing
 // keeps earlier steps yet (M2 step 9). "Forward again" is the caller stepping on from the result.
 import {
@@ -132,10 +132,6 @@ export function anchorChance(setup: FogSetup, fog: Fog): number {
   );
 }
 
-/** P(not dead by now): `fraysIf` has not held without the anchor (03 §12.2, §13.6). */
-export const aliveChance = (fog: Fog): number =>
-  PPM - fog.cases.reduce((a, fc) => a + Math.trunc((fc.weight * fc.q.dead) / WAVE_TOTAL), 0);
-
 /**
  * The anchor treated as already seen (03 §14): with `waves.anchorConditioning` on, case weights
  * times P(anchor reached | case). Chains are not re-weighted (an approximation). Unchanged with the
@@ -149,20 +145,15 @@ export function conditionOnAnchor(setup: FogSetup, fog: Fog): Fog {
 }
 
 export interface Projection {
-  fog: Fog; // at the chapter's end, raw
+  fog: Fog; // at the projection's end, raw
   conditioned: Fog; // the same, the anchor treated as seen
   anchor: number; // P(anchor reached), raw: strain when projected from the lantern edge
-  /**
-   * The first tick from which the anchor can be reached with less than `fog.frayBelowPpm` (03 §16):
-   * the start of the first step after which P(alive) is below it, or the chapter's end when P(anchor)
-   * is below it there; null when it never frays (docs/questions.md M2-12).
-   */
-  fray: number | null;
 }
 
 /**
- * Advances a fog to the chapter's end with the pins, no lantern (03 §13.1). `each`, if given, sees the
- * fog after every step (`npm run sim -- --projection`).
+ * Advances a fog from its tick t to t + `runs.horizonTicks` with the pins, no lantern (03 §13.1): time
+ * has no end, so a projection stops at the horizon. `each`, if given, sees the fog after every step
+ * (`npm run sim -- --projection`).
  */
 export function projectToEnd(
   setup: FogSetup,
@@ -171,16 +162,12 @@ export function projectToEnd(
   each?: (f: Fog) => void,
 ): Projection {
   const { c } = setup;
-  const below = c.tuning.fog.frayBelowPpm;
+  const stop = fog.tick + c.tuning.runs.horizonTicks;
   let f = fog;
-  let fray: number | null = null;
-  while (f.tick < c.world.ticks) {
-    const t = f.tick;
+  while (f.tick < stop) {
     f = fogStep(setup, f, undefined, true, null, pins);
     each?.(f);
-    if (fray === null && aliveChance(f) < below) fray = t;
   }
   const anchor = anchorChance(setup, f);
-  if (fray === null && anchor < below) fray = c.world.ticks;
-  return { fog: f, conditioned: conditionOnAnchor(setup, f), anchor, fray };
+  return { fog: f, conditioned: conditionOnAnchor(setup, f), anchor };
 }

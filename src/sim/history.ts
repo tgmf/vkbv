@@ -38,7 +38,7 @@ export function initialState(
     effects: [],
     pins: {},
     echoes: [],
-    anchor: { reachedAt: null, deadAt: null },
+    anchor: { reachedAt: null },
   };
   for (const def of c.cats) {
     // The seed fixes every cat's starting stats: stream 0 in every mode (Tagir, 2026-11-21).
@@ -91,7 +91,7 @@ export interface History {
 
 /**
  * Runs one history from tick 0 (03 §12): every branch point is sampled from the history's branch
- * scope. Stops at the chapter's end, or `afterAnchorTicks` after the anchor.
+ * scope. Stops at the horizon (`runs.horizonTicks`), or `afterAnchorTicks` after the anchor.
  */
 export function runHistory(
   c: Content,
@@ -106,7 +106,8 @@ export function runHistory(
   let s = initialState(c, seed, streams, memo);
   const states = [s];
   const events: SimEvent[][] = [];
-  while (s.tick < c.world.ticks) {
+  // an offline run: to the anchor's end or the horizon (03 §2, §12.1); pending pins never expire
+  while (s.tick < c.tuning.runs.horizonTicks) {
     const t = s.tick;
     const r = step(
       c,
@@ -130,14 +131,9 @@ export function runHistory(
     const reached = s.anchor.reachedAt;
     if (reached !== null && s.tick > reached + c.tuning.end.afterAnchorTicks) break;
   }
-  // Pending pins expire at the chapter's end (03 §11).
-  const last = structuredClone(s);
-  for (const id of Object.keys(last.pins).sort())
-    if (last.pins[id] === 'pending') last.pins[id] = 'expired';
-  states[states.length - 1] = last;
   const end: End =
-    last.anchor.reachedAt !== null
-      ? { kind: 'anchor', tick: last.anchor.reachedAt }
-      : { kind: 'dead', tick: last.anchor.deadAt ?? last.tick };
+    s.anchor.reachedAt !== null
+      ? { kind: 'anchor', tick: s.anchor.reachedAt }
+      : { kind: 'horizon', tick: s.tick };
   return { states, events, end };
 }

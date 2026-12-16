@@ -11,8 +11,9 @@ export function reachOf(frames: readonly Frame[], story: number): number | null 
 
 /**
  * The frontier after a playback advance to tick t (04 §6), `fact` being the watched fact of the tick
- * just played: new story raises the limit and restarts the ticks past it; otherwise the ticks past
- * `reach` can only grow; every storylet the fact shows joins the storylets ever watched.
+ * just played: the furthest tick played can only grow; new story raises the limit and restarts the
+ * ticks past it; otherwise the ticks past `reach` can only grow; every storylet the fact shows joins
+ * the storylets ever watched.
  */
 export function frontierAfter(
   frontier: Frontier,
@@ -30,5 +31,10 @@ export function frontierAfter(
     if (reach !== null && t >= reach) pastTicks = Math.max(pastTicks, t - reach);
   }
   const ids = fact.summary.storylets.map((k) => k.slice(0, k.indexOf('.')));
-  return { story, pastTicks, storylets: addSorted(frontier.storylets, ...ids) };
+  return {
+    story,
+    pastTicks,
+    storylets: addSorted(frontier.storylets, ...ids),
+    played: Math.max(frontier.played, t),
+  };
 }

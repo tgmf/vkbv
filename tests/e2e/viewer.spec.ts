@@ -146,7 +146,7 @@ test.describe('the viewer (M5)', () => {
     let tl = rerunAll(setup, null, {
       pins: pinsets['road_both'] ?? [],
       watched: [],
-      frontier: { story: 0, pastTicks: 0, storylets: [] },
+      frontier: { story: 0, pastTicks: 0, storylets: [], played: 0 },
     });
     for (let t = 0; t < 5; t++) tl = extendEdge(setup, tl) ?? tl;
     const martiAt = (t: number) => tl.result.frames[t]?.cats['marti']?.[0]?.node;

@@ -15,7 +15,10 @@ export interface SessionSummary {
   gazes: number;
   scrollBacks: number;
   pinsBehindLimit: number;
-  pinsBehindLimitAfterFray: number;
+  /** The same, counting only those after the first `day_reached` of day 2 or the `boat_gone` hint. */
+  pinsBehindLimitAfterNight: number;
+  /** The highest `day_reached` (1 without one). */
+  daysPlayed: number;
   luresBeforeFirstMartiOut: number;
   breakAlerts: number;
   breakAlertsConfirmed: number;
@@ -24,8 +27,6 @@ export interface SessionSummary {
   recomputeMsPerTickMax: number | null;
   /** `recompute` events whose action had sent more than one request (04 §4: never). */
   recomputeExtraRequests: number;
-  /** The last `fray_seen`'s causes: how many with a tick, how many never close. */
-  frayCauses: { causes: number; neverClose: number } | null;
   /** At the first `anchor_reached` (Q-1216-4: dead ends and hoarding). */
   atAnchor: {
     uniquesHeldUnplayed: number;
@@ -79,7 +80,11 @@ export function summarizeSession(
 
   const of = (name: TelemetryEvent['name']) => events.filter((e) => e.name === name);
   const anchor = of('anchor_reached')[0];
-  const fray = events.findIndex((e) => e.name === 'fray_seen');
+  const night = events.findIndex(
+    (e) =>
+      (e.name === 'day_reached' && Number(e.props['day']) >= 2) ||
+      (e.name === 'hint_shown' && e.props['id'] === 'boat_gone'),
+  );
   const out = events.findIndex(
     (e) => e.name === 'story_watched' && ids.out.includes(String(e.props['state'])),
   );
@@ -98,7 +103,6 @@ export function summarizeSession(
         : Math.round(((ms[ms.length / 2 - 1] ?? 0) + (ms[ms.length / 2] ?? 0)) / 2);
   const alerts = of('break_alert');
   const perTick = of('recompute').map((e) => Number(e.props['msPerTick'] ?? 0));
-  const lastFray = of('fray_seen').at(-1);
   const end = of('session_end').at(-1);
   const pick = <K extends string>(e: TelemetryEvent, keys: readonly K[]) =>
     Object.fromEntries(keys.map((k) => [k, Number(e.props[k] ?? 0)])) as Record<K, number>;
@@ -115,7 +119,8 @@ export function summarizeSession(
     gazes: powers(ids.gaze).length,
     scrollBacks: of('scroll_back').length,
     pinsBehindLimit: behind.length,
-    pinsBehindLimitAfterFray: fray < 0 ? 0 : behind.filter(({ i }) => i > fray).length,
+    pinsBehindLimitAfterNight: night < 0 ? 0 : behind.filter(({ i }) => i > night).length,
+    daysPlayed: Math.max(1, ...of('day_reached').map((e) => Number(e.props['day']))),
     luresBeforeFirstMartiOut: events.filter(
       (e, i) => e.name === 'power_used' && e.props['power'] === ids.lure && (out < 0 || i < out),
     ).length,
@@ -126,7 +131,6 @@ export function summarizeSession(
     recomputeMsPerTickMax: perTick.length === 0 ? null : Math.max(...perTick),
     recomputeExtraRequests: of('recompute').filter((e) => Number(e.props['requests'] ?? 1) > 1)
       .length,
-    frayCauses: lastFray ? pick(lastFray, ['causes', 'neverClose'] as const) : null,
     atAnchor: anchor
       ? pick(anchor, [
           'uniquesHeldUnplayed',

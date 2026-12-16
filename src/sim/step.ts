@@ -329,19 +329,11 @@ function perceiveObjects(ctx: Ctx): void {
   }
 }
 
-/** Phase 8: the anchor is reached when its fact is set; dead when fraysIf holds first (03 §6, §12.2). */
+/** Phase 8: the anchor is reached when its fact is set; nothing else, there is no fray (03 §6). */
 function anchor(ctx: Ctx): void {
   const { c, s, t } = ctx;
   if (s.anchor.reachedAt === null && hasFact(ctx, c.anchor.id)) {
     s.anchor.reachedAt = t;
-    ctx.events.push({ tick: t, type: 'anchor', reached: true });
-  }
-  // in the lantern, `fraysIf` on its own state only: an unwatched, likely fact does not end the
-  // timeline (03 §6 phase 8, §16); the fog's odds end it through the lantern's fray
-  const own: Ctx = { ...ctx };
-  if (ctx.live !== undefined) delete own.fog;
-  if (s.anchor.reachedAt === null && s.anchor.deadAt === null && test(own, c.anchor.fraysIf, {})) {
-    s.anchor.deadAt = t;
-    ctx.events.push({ tick: t, type: 'anchor', reached: false });
+    ctx.events.push({ tick: t, type: 'anchor' });
   }
 }

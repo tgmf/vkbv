@@ -76,7 +76,7 @@ describe('forming stories in frames (06 §2)', () => {
   it('a storylet waiting on shut exits is not forming (Chapter 1: the lure’s `home`)', () => {
     const at = (pins: Pin[], tick: number) => {
       const setup = fogSetup(ch1Coarse, 4);
-      const open = { story: 100_000, pastTicks: 0, storylets: setup.main };
+      const open = { story: 100_000, pastTicks: 0, storylets: setup.main, played: 1140 };
       const r = rerunAll(setup, null, { pins, watched: [], frontier: open }).result;
       return r.frames[tick]?.forming.find((x) => x.storylet === 'door_lure');
     };

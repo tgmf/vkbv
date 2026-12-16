@@ -6,10 +6,10 @@ import { fogSetup, type Fog, type FogSetup } from '../../src/sim/fog';
 import { canonicalJson, hashState } from '../../src/sim/hash';
 import { extendEdge, rerunAll, type Timeline } from '../../src/sim/recompute';
 import type { Frontier, Pin } from '../../src/sim/types';
-import { ch1, powerPin, tiny } from './helpers';
+import { cardPin, ch1, powerPin, tiny } from './helpers';
 
 /** A new game's frontier: the re-run stops at tick 0 (04 §6). */
-const fresh: Frontier = { story: 0, pastTicks: 0, storylets: [] };
+const fresh: Frontier = { story: 0, pastTicks: 0, storylets: [], played: 0 };
 
 /** A new game's timeline, then live playback to `until`. */
 function play(setup: FogSetup, pins: Pin[], until: number): Timeline[] {
@@ -47,7 +47,7 @@ describe('live playback at the edge (03 §15.2)', () => {
       const setup = fogSetup(tiny, seed);
       const live = play(setup, pins, 40).at(-1);
       // the re-run's frontier after watching to 40 with lured seen: it runs to the same tick
-      const seen: Frontier = { story: 1000, pastTicks: 0, storylets: setup.main };
+      const seen: Frontier = { story: 1000, pastTicks: 0, storylets: setup.main, played: 120 };
       const re = rerunAll(fogSetup(tiny, seed), null, { pins, watched: [], frontier: seen });
       if (!live) throw new Error('no timeline');
       const n = live.result.edge + 1;
@@ -68,12 +68,23 @@ describe('live playback at the edge (03 §15.2)', () => {
     expect(b?.views).toEqual(a?.views);
   });
 
-  it('stops where the timeline ends, and never mutates its input', () => {
+  it('runs on past the horizon while the anchor is not reached (no end of the day, Q-1216-6)', () => {
     const setup = fogSetup(tiny, 1);
-    const tls = play(setup, [], 200);
+    const H = tiny.tuning.runs.horizonTicks;
+    const last = play(setup, [], H + 30).at(-1);
+    expect(last?.result.end).toEqual({ kind: 'limit', tick: H + 30 });
+    expect(last?.edgeWave.lantern.sim.anchor.reachedAt).toBeNull();
+  });
+
+  it('stops at the anchor’s end, and never mutates its input', () => {
+    // seed 2, the glow and the rumour on street.b: the anchor at tick 12, then afterAnchorTicks
+    const setup = fogSetup(tiny, 2);
+    const pins = [powerPin('glow', 'home.room', 0), cardPin('rumour', { place: 'street.b' }, 10)];
+    const tls = play(setup, pins, 200);
     const last = tls.at(-1);
     if (!last) throw new Error('no timeline');
-    expect(last.result.end.kind).not.toBe('limit');
+    expect(last.result.end).toEqual({ kind: 'anchor', tick: 12 });
+    expect(last.result.edge).toBe(12 + tiny.tuning.end.afterAnchorTicks);
     expect(extendEdge(setup, last)).toBeNull();
     const before = canonicalJson(tls[5]?.result);
     extendEdge(setup, tls[5] as Timeline);

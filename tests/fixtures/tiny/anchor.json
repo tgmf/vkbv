@@ -26,9 +26,6 @@
       }
     ]
   },
-  "fraysIf": {
-    "fact": "riteDone"
-  },
   "afterAnchor": {
     "lockedThread": "pal",
     "endKey": "end.key"

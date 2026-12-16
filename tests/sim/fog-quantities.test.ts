@@ -215,7 +215,7 @@ describe('cases (03 §13.5)', () => {
     // A smoke check ahead of calibration (07 §3): within 10 points over 200 behaviour streams, at
     // the default fog knobs (npm run calibrate checks the buckets over many seeds).
     const c = ch1;
-    const fog = project(c, c.world.ticks, () => undefined);
+    const fog = project(c, 1140, () => undefined); // to 19:00 of day 1, the old end of the day
     // 200 behaviour streams: for a 50% event the reference's own noise is then about 3.5 points
     const n = 200;
     const ends = Array.from({ length: n }, (_, i) => {

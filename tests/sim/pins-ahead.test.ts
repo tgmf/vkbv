@@ -21,7 +21,12 @@ const card = (id: PinId, seq: number, tick: number, c: string, cat: string): Pin
 });
 // a poke on the hero (the followed cat) and a nap on pal, wherever pal is then
 const pins = [glow, card('p1', 2, 24, 'poke', 'hero'), card('p2', 3, 26, 'nap_now', 'pal')];
-const frontier = (pastTicks: number) => ({ story: 50, pastTicks, storylets: fogSetup(tiny, 1).main });
+const frontier = (pastTicks: number) => ({
+  story: 50,
+  pastTicks,
+  storylets: fogSetup(tiny, 1).main,
+  played: pastTicks,
+});
 
 describe('pins ahead of the edge (03 §17)', () => {
   it('stay in the log; playback through their ticks gives the states a re-run through them gives', () => {

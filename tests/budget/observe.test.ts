@@ -28,7 +28,7 @@ function observeTimes(seed: number): number[] {
     return last;
   };
   send({ kind: 'init', tuning: more });
-  const frontier = { story: 0, pastTicks: 0, storylets: [] };
+  const frontier = { story: 0, pastTicks: 0, storylets: [], played: 0 };
   send({ kind: 'recompute', seed, pins: [], watched: [], frontier, preview: false });
   const times: number[] = [];
   for (let t = 0; t < TICKS; t++) {

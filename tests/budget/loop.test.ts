@@ -19,7 +19,7 @@ const EDIT = 140; // 08:00
 const EDGE = 380; // 12:00
 const RATIO = 1.5;
 const card = parsePinSets({ sets: { x: [`box@town.roadworks@${EDIT}`] } }, c)['x']?.[0];
-const edgeFixed = { story: 0, pastTicks: EDGE, storylets: mainStorylets(c) };
+const edgeFixed = { story: 0, pastTicks: EDGE, storylets: mainStorylets(c), played: EDGE };
 const quantile = (xs: number[], q: number) =>
   [...xs].sort((a, b) => a - b)[Math.floor(xs.length * q)] ?? 0;
 
@@ -54,7 +54,7 @@ function playback(ticks: number): { ms: number[]; watched: WatchedFact[] } {
     seed: SEED,
     pins: [],
     watched: [],
-    frontier: { story: 0, pastTicks: 0, storylets: [] },
+    frontier: { story: 0, pastTicks: 0, storylets: [], played: 0 },
     preview: false,
   });
   const ms: number[] = [];

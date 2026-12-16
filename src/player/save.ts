@@ -77,7 +77,7 @@ const PinSchema = z.union([
 ]);
 
 const PlayerShape = {
-  v: z.literal(3),
+  v: z.literal(4),
   seedRequested: int,
   seed: int,
   pins: z.array(PinSchema),
@@ -99,18 +99,22 @@ const PlayerShape = {
   followed: ids,
   revealed: ids,
   journal: z.strictObject({ hooks: ids, stories: ids }),
-  frontier: z.strictObject({ story: int, pastTicks: int, storylets: ids }),
+  frontier: z.strictObject({ story: int, pastTicks: int, storylets: ids, played: int }),
   anchorWatched: z.boolean(),
   playhead: int,
   marks: z.strictObject({ changedUnwatched: z.array(int) }),
   seen: ids,
 };
 const PlayerSchema = z.strictObject(PlayerShape);
+const FrontierV3 = z.strictObject({ story: int, pastTicks: int, storylets: ids });
+/** A save from M8.4: no `frontier.played` (04 §9). */
+const PlayerV3Schema = z.strictObject({ ...PlayerShape, v: z.literal(3), frontier: FrontierV3 });
 /** A save from before M8.4: no afterglow, unique cards spent (04 §9). */
 const PlayerV2Schema = z.strictObject({
   ...PlayerShape,
   v: z.literal(2),
   afterglow: z.undefined().optional(),
+  frontier: FrontierV3,
 });
 
 const SettingsSchema = z.strictObject({
@@ -124,23 +128,34 @@ const SettingsSchema = z.strictObject({
 });
 
 const SaveSchema = z.strictObject({
-  player: z.union([PlayerSchema, PlayerV2Schema]),
+  player: z.union([PlayerSchema, PlayerV3Schema, PlayerV2Schema]),
   settings: SettingsSchema,
 });
 
+type V2 = z.infer<typeof PlayerV2Schema>;
+type V3 = z.infer<typeof PlayerV3Schema>;
+type V4 = z.infer<typeof PlayerSchema>;
+
 /**
- * A `v: 2` save as `v: 3` (04 §9): afterglow 0; each unique card in `spent` moves to `pinned` when its
- * pin is in the log, otherwise to `hand`.
+ * An older save as `v: 4` (04 §9). `v: 3` → 4: `frontier.played` is the latest watched fact's tick
+ * (0 without one). `v: 2` → 3: afterglow 0; each unique card in `spent` moves to `pinned` when its pin
+ * is in the log, otherwise to `hand`.
  */
-function migrate(p: z.infer<typeof PlayerV2Schema> | z.infer<typeof PlayerSchema>, c: Content) {
-  if (p.v === 3) return p as PlayerState;
+function migrate(p: V2 | V3 | V4, c: Content): PlayerState {
+  if (p.v === 4) return p as PlayerState;
+  const v3 = p.v === 3 ? p : toV3(p, c);
+  const played = v3.watched.reduce((a, f) => Math.max(a, f.tick), 0);
+  return { ...v3, v: 4, frontier: { ...v3.frontier, played } } as PlayerState;
+}
+
+function toV3(p: V2, c: Content): V3 {
   const cards = { ...p.cards };
   for (const [id, held] of Object.entries(p.cards)) {
     if (held.zone !== 'spent' || !c.card[id]?.unique) continue;
     const pin = p.pins.find((x) => x.kind === 'card' && x.card === id);
     cards[id] = pin ? { zone: 'pinned', pin: pin.id } : { zone: 'hand' };
   }
-  return { ...p, v: 3, afterglow: 0, cards } as PlayerState;
+  return { ...p, v: 3, afterglow: 0, cards };
 }
 
 export const serialize = (player: PlayerState, settings: Settings): string =>

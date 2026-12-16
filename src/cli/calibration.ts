@@ -50,7 +50,7 @@ function reality(c: Content, pins: readonly Pin[], seed: number, stream: number)
   const streams = uniformStreams(c, stream);
   const log = sortPins(pins);
   let s = initialState(c, seed, streams);
-  while (s.tick < c.world.ticks) {
+  while (s.tick < c.tuning.runs.horizonTicks) {
     const t = s.tick;
     const r = step(c, seed, streams, s, log, (bp) =>
       sample(

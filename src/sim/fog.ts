@@ -2527,8 +2527,6 @@ function finishStep(
   perceive(setup, fc, sink.events, cc.ctx.t);
   detectorsStep(setup, cc, fc.q, sink.events, lantern);
   fc.q.stepEvents = sink.events.slice(sink.own); // what the lantern may perceive (03 §15.1)
-  // dead: the running maximum of P(fraysIf holds) at the step's end (03 §12.2, §13.6)
-  fc.q.dead = Math.max(fc.q.dead, chance(cc.ctx, c.anchor.fraysIf, {}));
   return fc;
 }
 
@@ -2560,7 +2558,6 @@ function cloneQ(q: Quantities): Quantities {
     echoes: [...q.echoes],
     mods: [...q.mods],
     heaps: { ...q.heaps },
-    dead: q.dead,
     stepEvents: q.stepEvents,
   };
 }

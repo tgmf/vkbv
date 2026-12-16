@@ -23,7 +23,6 @@ const traits = (o = 500) => ({
 write('world.json', {
   chapter: 0,
   startClock: '06:00',
-  ticks: 120,
   tickMinutes: 1,
   anchor: 'anchor.met',
   engineFacts: ['rainStarted', 'rainStopped'],
@@ -518,7 +517,6 @@ write('anchor.json', {
       { fact: 'anchor.met', weight: 50 },
     ],
   },
-  fraysIf: { fact: 'riteDone' },
   afterAnchor: { lockedThread: 'pal', endKey: 'end.key' },
 });
 

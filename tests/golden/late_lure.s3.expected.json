@@ -2,30 +2,36 @@
  "seed": 3,
  "vettedSeed": 3754479982,
  "end": {
-  "kind": "fray",
-  "tick": 1115
+  "kind": "horizon",
+  "tick": 1440
  },
- "watchedHash": "cd62421c",
+ "watchedHash": "57ba294a",
  "checkpoints": {
-  "0": "9ed91f99",
-  "60": "5e39cc72",
-  "120": "f9f648e9",
-  "180": "1758d162",
-  "240": "f1402b1f",
-  "300": "33c5c3d3",
-  "360": "5feb75fb",
-  "420": "4dc77f45",
-  "480": "f44d9824",
-  "540": "412dd84f",
-  "600": "9def3e02",
-  "660": "aadb7fa2",
-  "720": "cee4494b",
-  "780": "d03ca8aa",
-  "840": "46ba4baf",
-  "900": "bd6b010b",
-  "960": "6b6aa907",
-  "1020": "fed23cea",
-  "1080": "859ae5a4"
+  "0": "a22aa871",
+  "60": "9ba14af5",
+  "120": "38cd1765",
+  "180": "a9b97d88",
+  "240": "9cb65dce",
+  "300": "c7f2ff40",
+  "360": "155a4140",
+  "420": "88abb4d1",
+  "480": "464fb31d",
+  "540": "aaf27041",
+  "600": "763ae0e5",
+  "660": "0a439017",
+  "720": "8615f4d5",
+  "780": "c5c86644",
+  "840": "b2850284",
+  "900": "f0810e0e",
+  "960": "718bf0ed",
+  "1020": "dd1582c4",
+  "1080": "55d81a14",
+  "1140": "a9a2a2fa",
+  "1200": "7ec71f56",
+  "1260": "277c7524",
+  "1320": "c913cdbe",
+  "1380": "9d11b8bc",
+  "1440": "b149dd67"
  },
  "watched": {
   "door_lure.home": 0,
@@ -35,7 +41,17 @@
   "rain_started": 699,
   "door_lure.at_door": 1100,
   "door_lure.out": 1105,
-  "boat_sails": 1115
+  "boat_sails": 1115,
+  "usual_route.shop_closed": 1120,
+  "usual_route.toward_sea": 1125,
+  "tideline_wander.wandering": 1132,
+  "boat_gone_seen": 1132,
+  "marti_on_beach": 1132,
+  "tideline_wander.under_pier": 1135,
+  "tideline_wander.found_boat": 1320,
+  "chain_on_beach.noticed": 1349,
+  "chain_on_beach.retreat": 1350,
+  "chain_on_beach.following": 1380
  },
  "fog": {
   "0": {
@@ -132,6 +148,36 @@
    "cases": 2,
    "live": 1,
    "states": 253
+  },
+  "1140": {
+   "cases": 2,
+   "live": 3,
+   "states": 158
+  },
+  "1200": {
+   "cases": 2,
+   "live": 1,
+   "states": 122
+  },
+  "1260": {
+   "cases": 2,
+   "live": 1,
+   "states": 106
+  },
+  "1320": {
+   "cases": 2,
+   "live": 1,
+   "states": 107
+  },
+  "1380": {
+   "cases": 2,
+   "live": 2,
+   "states": 94
+  },
+  "1440": {
+   "cases": 2,
+   "live": 2,
+   "states": 91
   }
  }
 }

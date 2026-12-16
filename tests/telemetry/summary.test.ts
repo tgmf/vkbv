@@ -84,7 +84,7 @@ function playSession(): Telemetry {
     live: 2,
     requests: 2,
   });
-  a.at(300_000, 'fray_seen', { tick: 1080, causes: 2, neverClose: 1 });
+  a.at(300_000, 'day_reached', { day: 2, tick: 1440 });
   a.at(400_000, 'power_used', { power: 'lure', tick: 715, place: 'flat.door' });
   a.at(401_000, 'recompute', { ms: 60, ticks: 30, msPerTick: 9, cases: 2, live: 1, requests: 1 });
   a.at(500_000, 'pin_moved', { kind: 'card', fromTick: 100, toTick: 90 });
@@ -165,7 +165,8 @@ describe('summarizeSession', () => {
       gazes: 1,
       scrollBacks: 1,
       pinsBehindLimit: 2,
-      pinsBehindLimitAfterFray: 1,
+      pinsBehindLimitAfterNight: 1,
+      daysPlayed: 2,
       luresBeforeFirstMartiOut: 2,
       breakAlerts: 2,
       breakAlertsConfirmed: 1,
@@ -173,7 +174,6 @@ describe('summarizeSession', () => {
       recomputeMaxMs: 120,
       recomputeMsPerTickMax: 12.5,
       recomputeExtraRequests: 1,
-      frayCauses: { causes: 2, neverClose: 1 },
       atAnchor: {
         uniquesHeldUnplayed: 0,
         chargeLeft: 60,
@@ -187,6 +187,25 @@ describe('summarizeSession', () => {
     });
   });
 
+  it('pinsBehindLimitAfterNight counts from day 2 or the boat_gone hint, whichever is first', () => {
+    const { tel, at } = scripted(fakeStorage());
+    const behind = (tick: number) => ({
+      card: 'box',
+      targetKind: 'place' as const,
+      tick,
+      special: false,
+      behindLimit: true,
+    });
+    at(1, 'card_played', behind(10));
+    at(2, 'hint_shown', { id: 'boat_gone' });
+    at(3, 'card_played', behind(20));
+    at(4, 'day_reached', { day: 2, tick: 1440 });
+    at(5, 'card_played', behind(30));
+    at(6, 'day_reached', { day: 3, tick: 2880 });
+    const s = summarizeSession(tel.events(), IDS);
+    expect([s.pinsBehindLimit, s.pinsBehindLimitAfterNight, s.daysPlayed]).toEqual([3, 2, 3]);
+  });
+
   it('an empty buffer gives zeros and no anchor', () => {
     const s = summarizeSession([], IDS);
     expect(s.sessions).toBe(0);
@@ -194,12 +213,8 @@ describe('summarizeSession', () => {
     expect(s.reachedAnchor).toBe(false);
     expect(s.minutesToAnchor).toBeNull();
     expect(s.recomputeMedianMs).toBeNull();
-    expect([s.recomputeMsPerTickMax, s.frayCauses, s.atAnchor, s.atEnd]).toEqual([
-      null,
-      null,
-      null,
-      null,
-    ]);
+    expect([s.recomputeMsPerTickMax, s.atAnchor, s.atEnd]).toEqual([null, null, null]);
+    expect([s.pinsBehindLimitAfterNight, s.daysPlayed]).toEqual([0, 1]);
     expect(s.luresBeforeFirstMartiOut).toBe(0);
   });
 });
@@ -209,10 +224,10 @@ describe('the telemetry buffer', () => {
     const storage = fakeStorage();
     scripted(storage, 'a').at(5, 'hint_shown', { id: 'watch' });
     const second = scripted(storage, 'b');
-    second.at(7, 'fray_seen', { tick: 3, causes: 0, neverClose: 0 });
+    second.at(7, 'day_reached', { day: 2, tick: 1440 });
     expect(second.tel.events().map((e) => [e.session, e.n, e.name])).toEqual([
       ['a', 0, 'hint_shown'],
-      ['b', 0, 'fray_seen'],
+      ['b', 0, 'day_reached'],
     ]);
     second.tel.clear();
     expect(second.tel.events()).toEqual([]);
@@ -246,11 +261,11 @@ describe('the telemetry buffer', () => {
       remote: { url: 'u', send: (_u, b) => (sent.push(b), true) },
       remoteOn: () => on,
     });
-    for (let i = 0; i < 30; i++) tel.track('fray_seen', { tick: i, causes: 0, neverClose: 0 });
+    for (let i = 0; i < 30; i++) tel.track('day_reached', { day: 2 + i, tick: 1440 * (1 + i) });
     tel.flush();
     expect(sent).toEqual([]);
     on = true;
-    tel.track('fray_seen', { tick: 99, causes: 0, neverClose: 0 });
+    tel.track('day_reached', { day: 99, tick: 99 * 1440 });
     tel.flush();
     expect(sent).toHaveLength(1);
   });

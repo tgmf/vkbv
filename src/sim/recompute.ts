@@ -1,12 +1,11 @@
 // The re-run (03 §17, 04 §6): after an edit the lantern and the fog are replayed from the last
-// checkpoint before the edit tick and run on, tick by tick, to the frontier limit, the fray or the
-// chapter's end, streaming a frame per tick. Also the whole-day run (03 §13.1) and the projection from
+// checkpoint before the edit tick and run on, tick by tick, to the frontier limit or the anchor's end,
+// streaming a frame per tick. There is no fray and no end of the day (Q-1216-6). Also the whole-day run (03 §13.1) and the projection from
 // a wave, for strain (§14).
 import { projectToEnd, type Projection } from './backward';
 import { pointMass, type Fog, type FogSetup } from './fog';
 import { INACTIVE, setFact } from './fog-quantities';
 import { frameOf, progressOf, requirementChances } from './frames';
-import { frayCauses } from './fray';
 import { sortPins } from './history';
 import { advance, initialWave, type StepHooks, type Wave } from './lantern';
 import { PPM } from './math';
@@ -16,6 +15,7 @@ import { canonicalJson } from './hash';
 import { extendSamples, samplesOf, traceOf, type TickTrace } from './samples';
 import type {
   CatId,
+  End,
   Frame,
   Frontier,
   Pin,
@@ -71,8 +71,8 @@ const viewOf = (setup: FogSetup, next: Wave, followed: readonly CatId[]) => {
 };
 
 /**
- * One tick of a timeline at wave `w`: the wave after its step (null at a last tick: the fray, the
- * anchor's end, the chapter's end), its frame, and the protagonists' watched facts of it.
+ * One tick of a timeline at wave `w`: the wave after its step (null at its last tick, the anchor's
+ * end), its frame, and the protagonists' watched facts of it.
  */
 function tickOf(
   setup: FogSetup,
@@ -86,10 +86,7 @@ function tickOf(
   const { c } = setup;
   const sim = w.lantern.sim;
   const reached = sim.anchor.reachedAt;
-  const terminal =
-    w.fray !== null ||
-    sim.tick >= c.world.ticks ||
-    (reached !== null && sim.tick >= reached + c.tuning.end.afterAnchorTicks);
+  const terminal = reached !== null && sim.tick >= reached + c.tuning.end.afterAnchorTicks;
   const next = terminal ? null : advance(setup, w, pins, followed, watched, undefined, hooks);
   const frame = frameOf(setup, w, next, prev, pins);
   return {
@@ -100,20 +97,15 @@ function tickOf(
   };
 }
 
-/** How a timeline ends at its last tick `w` (no step follows it). */
-const endAt = (w: Wave): RecomputeResult['end'] => {
-  const reached = w.lantern.sim.anchor.reachedAt;
-  if (reached !== null) return { kind: 'anchor', tick: reached };
-  if (w.fray !== null) return { kind: 'fray', tick: w.fray };
-  return { kind: 'chapterEnd', tick: w.lantern.sim.tick };
-};
+/** How a timeline ends at its last tick `w` (no step follows it): only the anchor's end does. */
+const endAt = (w: Wave): RecomputeResult['end'] => ({
+  kind: 'anchor',
+  tick: w.lantern.sim.anchor.reachedAt ?? w.lantern.sim.tick,
+});
 
 /** The pins after the edge (03 §17): they stay in the log and wait for playback or a later re-run. */
 const aheadOf = (pins: readonly Pin[], edge: number): PinId[] =>
   pins.filter((p) => p.tick > edge).map((p) => p.id);
-
-/** Whether the step that led to `w` frayed the lantern (`fraysIf` held there): the tick before ends it. */
-const frayedBefore = (w: Wave): boolean => w.fray !== null && w.fray < w.lantern.sim.tick;
 
 const factKey = (f: WatchedFact): string => `${f.tick}|${f.cat}|${f.digest}`;
 
@@ -157,11 +149,10 @@ export const fogStateCount = (fog: Fog): number =>
  * The re-run (03 §17). From the last checkpoint before the edit tick `e`, the wave advances a tick
  * at a time (imposing the watched facts, §15.5) and yields each tick's frame. From `e` on, a tick t
  * passes the frontier limit (04 §6) when the watched fact of t − 1 shows no main storylet outside
- * `frontier.storylets` (so the edge is the tick whose step shows it), `progress(t) ≤ story`, and
- * `t − reach ≤ pastTicks` once `reach` exists;
- * the edge is the last tick before the first that fails, never past the fray or the chapter's end
- * (the anchor's end: `end.afterAnchorTicks` after it). Watched facts after the edge are reopened
- * without a test.
+ * `frontier.storylets` (so the edge is the tick whose step shows it), `progress(t) ≤ story`,
+ * `t − reach ≤ pastTicks` once `reach` exists, and `t ≤ played` unless `reach ≤ played` (2026-12-16);
+ * the edge is the last tick before the first that fails, never past the anchor's end
+ * (`end.afterAnchorTicks` after it). Watched facts after the edge are reopened without a test.
  */
 export function* rerun(
   base: FogSetup,
@@ -175,7 +166,7 @@ export function* rerun(
   const followed: CatId[] = followedCats(c);
   const pins = sortPins(req.pins);
   const watched = [...req.watched];
-  const { story, pastTicks, storylets: seenStorylets } = req.frontier;
+  const { story, pastTicks, storylets: seenStorylets, played } = req.frontier;
   const kept = prev && prev.seed === setup.seed ? prev : null;
   const e = editTick(kept, setup.seed, pins, watched);
   // replay from a checkpoint strictly before e (the tick before e may become the edge)
@@ -209,6 +200,9 @@ export function* rerun(
     if (t < e) return true;
     if (progress > story) return false;
     if (reach !== null && t - reach > pastTicks) return false;
+    // not back to the story limit by the furthest tick ever played: the precomputed stretch ends
+    // there and live playback goes on (04 §6, Tagir, 2026-12-16); a reach after it is too late
+    if (t > played && (reach === null || reach > played)) return false;
     // a never-watched main storylet in the step from t − 1: the edge is t − 1, so playback at the
     // edge watches it (Tagir, 2026-11-25, docs/questions.md M3-2); an edit's own pin is never cut
     const shown = t - 1 >= e ? views[t - 1] : undefined;
@@ -245,14 +239,6 @@ export function* rerun(
   let end: RecomputeResult['end'];
   for (;;) {
     const t = w.lantern.sim.tick;
-    if (before && frayedBefore(w)) {
-      // the lantern frayed in the step from t − 1 (`fraysIf` held there): that tick is the edge
-      edgeWave = before;
-      ahead = null;
-      tested = w;
-      end = { kind: 'fray', tick: w.fray ?? t - 1 };
-      break;
-    }
     // the frontier limit is tested on the tick's wave before its step (the frame's progress reads only
     // the wave): a tick past the edge is never stepped (one pass, 03 §17)
     if (before && !passes(t, progressOf(c, requirementChances(c, w.lantern.sim, w.fog)))) {
@@ -329,7 +315,6 @@ export function* rerun(
       reopened,
       breaks,
       ahead: aheadOf(pins, edge),
-      frayCauses: end.kind === 'fray' ? frayCauses(c, frames, pins, watched, end.tick) : [],
       gazeFacts: edgeWave.gazeFacts,
       samples: samplesOf(setup, frames, trace),
       stats,
@@ -354,8 +339,8 @@ export function rerunAll(
 /**
  * Live playback at the lantern edge (03 §15.2, 04 §6): the timeline one tick further, from the wave
  * already stepped past the edge (`ahead`): one `advance`, the new edge's frame and watched facts, a
- * checkpoint when due. No frontier limit: the frontier moves with the edge. It stops where a re-run
- * would: the fray, the anchor's end, the chapter's end. Null when the timeline has ended.
+ * checkpoint when due. No frontier limit: the frontier moves with the edge. It stops only at the
+ * anchor's end, as a re-run would; time has no end (03 §2). Null when the timeline has ended.
  */
 export function extendEdge(setup: FogSetup, tl: Timeline): Timeline | null {
   const w = tl.ahead;
@@ -378,13 +363,8 @@ export function extendEdge(setup: FogSetup, tl: Timeline): Timeline | null {
     followedCats(c),
     tl.watched,
   );
-  let ahead = next;
-  let end: RecomputeResult['end'] = next ? { kind: 'limit', tick: t } : endAt(w);
-  if (next && frayedBefore(next)) {
-    // the step from the new edge frayed the lantern: the timeline ends here (as a re-run would)
-    ahead = null;
-    end = { kind: 'fray', tick: next.fray ?? t };
-  }
+  const ahead = next;
+  const end: RecomputeResult['end'] = next ? { kind: 'limit', tick: t } : endAt(w);
   const due = t % c.tuning.waves.checkpointEvery === 0;
   const frames = [...r.frames, frame];
   const trace = [...tl.trace, tr];
@@ -411,7 +391,6 @@ export function extendEdge(setup: FogSetup, tl: Timeline): Timeline | null {
       edge: t,
       end,
       ahead: aheadOf(tl.pins, t),
-      frayCauses: end.kind === 'fray' ? frayCauses(c, frames, tl.pins, tl.watched, end.tick) : [],
       gazeFacts: w.gazeFacts,
       stats: {
         ...r.stats,
@@ -427,8 +406,8 @@ export function extendEdge(setup: FogSetup, tl: Timeline): Timeline | null {
 
 /**
  * The whole-day run (03 §13.1): the followed protagonists live from tick 0, every other cat in the
- * fog, the pins applied, nobody watching, no frontier limit; to the lantern's fray, the anchor's
- * end or the chapter's end. Seed vetting, calibration and the balance measures read it. `each`, if
+ * fog, the pins applied, nobody watching, no frontier limit; to the anchor's end or
+ * `runs.horizonTicks` (an offline run: time has no end, Q-1216-6). `runEnd` says which. Seed vetting, calibration and the balance measures read it. `each`, if
  * given, sees every wave from tick 0 to the last (`npm run sim -- --fog`); `beforeEvidence` each
  * tick's fog before the protagonists' perception conditions it (`advance`).
  */
@@ -442,7 +421,7 @@ export function wholeDayRun(
   const followed = followedCats(c);
   let w = initialWave(setup, followed);
   each?.(w);
-  while (w.fray === null && w.lantern.sim.tick < c.world.ticks) {
+  while (w.lantern.sim.tick < c.tuning.runs.horizonTicks) {
     const reached = w.lantern.sim.anchor.reachedAt;
     if (reached !== null && w.lantern.sim.tick > reached + c.tuning.end.afterAnchorTicks) break;
     w = advance(setup, w, pins, followed, [], beforeEvidence);
@@ -451,8 +430,16 @@ export function wholeDayRun(
   return w;
 }
 
+/** How a whole-day run ends (03 §13.1, §17): at the anchor, or at the horizon without it. */
+export const runEnd = (w: Wave): End => {
+  const reached = w.lantern.sim.anchor.reachedAt;
+  return reached !== null
+    ? { kind: 'anchor', tick: reached }
+    : { kind: 'horizon', tick: w.lantern.sim.tick };
+};
+
 /**
- * A projection from a wave (03 §13.1): the fog alone to the chapter's end, from `projectionFog`.
+ * A projection from a wave (03 §13.1): the fog alone over `runs.horizonTicks`, from `projectionFog`.
  * Only strain reads it, in the debug panel.
  */
 export const projectFrom = (setup: FogSetup, wave: Wave, pins: readonly Pin[]): Projection =>

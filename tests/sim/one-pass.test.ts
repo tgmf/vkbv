@@ -22,6 +22,7 @@ const frontier = (pastTicks: number) => ({
   story: 50,
   pastTicks,
   storylets: fogSetup(tiny, 1).main,
+  played: pastTicks,
 });
 const K = tiny.tuning.fog.stepTicks;
 

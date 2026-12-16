@@ -1,7 +1,9 @@
 // Golden playbacks (07 §2, 05 §5.3): for a pin set and a requested seed, the seed vetted live (as the
 // worker vets a typed seed, 04 §2), then a headless playback: a new game's re-run (edge 0), then live
-// playback at the edge, observing every tick with Marti followed, to the end (`extendEdge`, what the
-// worker's `observe` does at the edge). The readable parts show what moved when a hash changes.
+// playback at the edge, observing every tick with Marti followed, to the anchor's end or the horizon
+// (`extendEdge`, what the worker's `observe` does at the edge; an offline run, M8.4.1 brief item 9:
+// it ends `horizon` when the anchor is not reached). The readable parts show what moved when a hash
+// changes.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PINSETS_FILE } from '../../src/content/chapter1';
 import { parsePinSets } from '../../src/content/load';
@@ -27,9 +29,16 @@ export function vetted(c: Content, requested: number): number {
 /** One playback, as `07` §2's expected file. */
 export function playback(c: Content, name: string, requested: number, seed: number): string {
   const setup = fogSetup(c, seed);
-  const frontier = { story: 0, pastTicks: 0, storylets: [] };
+  const frontier = { story: 0, pastTicks: 0, storylets: [], played: 0 };
   let tl: Timeline = rerunAll(setup, null, { pins: sets[name] ?? [], watched: [], frontier });
-  for (let next = extendEdge(setup, tl); next; next = extendEdge(setup, tl)) tl = next;
+  const horizon = c.tuning.runs.horizonTicks;
+  while (tl.result.edge < horizon) {
+    const next = extendEdge(setup, tl);
+    if (!next) break;
+    tl = next;
+  }
+  const end =
+    tl.result.end.kind === 'anchor' ? tl.result.end : { kind: 'horizon', tick: tl.result.edge };
 
   const facts = tl.views.flatMap((v) => Object.values(v));
   const watched: Record<string, number> = {};
@@ -54,7 +63,7 @@ export function playback(c: Content, name: string, requested: number, seed: numb
   const out = {
     seed: requested,
     vettedSeed: seed,
-    end: tl.result.end,
+    end,
     watchedHash: hex(hash32(canonicalJson(facts))),
     checkpoints,
     watched,

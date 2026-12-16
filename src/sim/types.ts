@@ -111,9 +111,9 @@ export interface SimState {
   storylets: Record<string, StoryletRun>;
   pools: Record<string, PartialMatch[]>;
   effects: RunningEffect[]; // creation order
-  pins: Record<PinId, 'pending' | 'fired' | 'expired'>;
+  pins: Record<PinId, 'pending' | 'fired'>; // a pending pin never expires (03 §11)
   echoes: Echo[];
-  anchor: { reachedAt: number | null; deadAt: number | null };
+  anchor: { reachedAt: number | null };
 }
 
 // --- events (03 §6) -----------------------------------------------------------------------------
@@ -151,7 +151,7 @@ export type SimEvent = { tick: number } & (
   | { type: 'storylet'; id: string; state: string; roles: Record<string, CatId[]> }
   | { type: 'detector'; id: string }
   | { type: 'fact'; fact: string }
-  | { type: 'anchor'; reached: boolean }
+  | { type: 'anchor' }
 );
 export type EventOf<T extends SimEvent['type']> = Extract<SimEvent, { type: T }>;
 
@@ -164,8 +164,8 @@ export interface BranchPoint {
 /** Each cat and the world draw sampled noise from their own stream (03 §13). */
 export type Streams = Record<string, number>;
 
-/** How one history ends (03 §12.2): it reached the anchor, or died (fray, or the chapter's end). */
-export type End = { kind: 'anchor' | 'dead'; tick: number };
+/** How an offline run ends (03 §12.1, §13.1): at the anchor, or at `runs.horizonTicks` without it. */
+export type End = { kind: 'anchor' | 'horizon'; tick: number };
 
 export const catScope = (ctx: { streams: Streams }, cat: CatId): string =>
   `s${ctx.streams[cat] ?? 0}:${cat}`;
@@ -430,6 +430,8 @@ export interface Frontier {
   story: number;
   pastTicks: number;
   storylets: string[];
+  /** The furthest tick ever reached in playback (04 §6, 2026-12-16). */
+  played: number;
 }
 
 /**
@@ -470,28 +472,15 @@ export interface RerunStats {
 export interface RecomputeResult {
   frames: Frame[];
   edge: number;
-  end: { kind: 'anchor' | 'fray' | 'chapterEnd' | 'limit'; tick: number };
+  end: { kind: 'anchor' | 'limit'; tick: number };
   reopened: WatchedFact[];
   breaks: WatchedFact[]; // the reopened facts that were paid (04 §4)
   /** Pins whose tick is after the edge, in log order: they wait in the log (03 §17, 2026-12-16). */
   ahead: PinId[];
-  /** Where a frayed timeline came closest to each requirement it missed (03 §16.1); empty otherwise. */
-  frayCauses: FrayCause[];
   gazeFacts: GazeFact[];
   /** The focus layer's samples for ticks 0..edge (03 §16), built when the re-run ends. */
   samples: TickSamples[];
   stats: RerunStats;
-}
-
-/** A fray cause (03 §16.1; Tagir, 2026-12-16): a requirement item that does not hold at the fray. */
-export interface FrayCause {
-  /** The requirement item, its index in `requirementItems` (the requirement tree's order). */
-  item: number;
-  /** The latest tick of its highest probability over 0 .. fray; null when that was 0 (never close). */
-  tick: number | null;
-  /** The pins and watched facts within `fray.causeWindowTicks` before `tick` (none without one). */
-  pins: { id: PinId; tick: number }[];
-  watched: { tick: number; cat: CatId }[];
 }
 
 /** Lookup that must succeed because content was cross-checked at load. */
