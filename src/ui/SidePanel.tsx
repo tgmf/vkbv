@@ -75,6 +75,15 @@ export function SidePanel(props: { game: Game; text: Text }) {
           aria-label={props.text('ui.panel.charge')}
         >
           <div class="fill" style={{ width: `${(100 * ui().player.charge) / cap()}%` }} />
+          <div
+            class="glow"
+            data-testid="afterglow"
+            data-afterglow={ui().player.afterglow}
+            style={{
+              left: `${(100 * ui().player.charge) / cap()}%`,
+              width: `${(100 * Math.max(0, Math.min(ui().player.afterglow, cap() - ui().player.charge))) / cap()}%`,
+            }}
+          />
           <For each={c().powers}>
             {(p) => (
               <span

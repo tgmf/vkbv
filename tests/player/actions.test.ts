@@ -206,22 +206,37 @@ describe('usePower, withdraw, movePin (04 §3.2, §3.3)', () => {
     );
   });
 
-  it('a unique card’s pin cannot be withdrawn or moved; moves stay within the edge; unknown pins', () => {
+  it('a unique card is played, withdrawn, played again and moved under every rule (2026-12-16)', () => {
+    const v = viewOf(uniqueTiny);
+    for (const rule of ['pinned', 'spent', 'discard'] as const) {
+      const c = {
+        ...uniqueTiny,
+        tuning: {
+          ...uniqueTiny.tuning,
+          player: { ...uniqueTiny.tuning.player, playedCardRule: rule },
+        },
+      };
+      const p = inHand(game(c), 'poke');
+      const played = pure(p, (x) => playCard(x, v, c, { card: 'poke', target: { cat: 'hero' } }));
+      const pin = played.player.pins[0]?.id ?? '';
+      expect(played.player.cards['poke']).toEqual({ zone: 'pinned', pin });
+      const back = pure(played.player, (x) => withdraw(x, v, c, { pin })).player;
+      expect([back.pins, back.cards['poke']]).toEqual([[], { zone: 'hand' }]);
+      const again = playCard(back, v, c, { card: 'poke', target: { cat: 'hero' } }).player;
+      const id = again.pins[0]?.id ?? '';
+      const moved = pure(again, (x) => movePin(x, v, c, { pin: id, tick: 1 })).player;
+      expect([moved.pins[0]?.tick, moved.cards['poke']]).toEqual([1, { zone: 'pinned', pin: id }]);
+      // never spent, discarded or in the draw pile
+      for (const q of [played.player, back, again, moved]) {
+        expect(['spent', 'discard', 'draw']).not.toContain(q.cards['poke']?.zone);
+        expect(q.drawPile).not.toContain('poke');
+      }
+    }
+  });
+
+  it('moves stay within the edge; unknown pins', () => {
     const v = viewOf(uniqueTiny);
     const p = inHand(game(uniqueTiny), 'poke', 'scare');
-    const r = playCard(p, v, uniqueTiny, { card: 'poke', target: { cat: 'hero' } });
-    expect(r.player.cards['poke']?.zone).toBe('spent');
-    const pin = r.player.pins[0]?.id ?? '';
-    refused(
-      pure(r.player, (x) => withdraw(x, v, uniqueTiny, { pin })),
-      'unique',
-      r.player,
-    );
-    refused(
-      pure(r.player, (x) => movePin(x, v, uniqueTiny, { pin, tick: 1 })),
-      'unique',
-      r.player,
-    );
     const s = playCard(p, v, uniqueTiny, { card: 'scare', target: { place: 'home.room' } }).player;
     const id = s.pins[0]?.id ?? '';
     refused(

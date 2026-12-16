@@ -180,6 +180,9 @@ export function piles(p: PlayerState, c: Content): { draw: number; discard: numb
   return { draw: p.drawPile.length, discard };
 }
 
-/** A unique card's pin: it cannot be dragged or withdrawn (04 §3.3, 06 §3: drawn with a lock). */
-export const isLocked = (c: Content, pin: Pin): boolean =>
+/**
+ * A unique card's pin (04 §3.1): it moves and withdraws like any other; the timeline marks it with a
+ * star so the player knows the card is one of a kind (06 §3).
+ */
+export const isUnique = (c: Content, pin: Pin): boolean =>
   pin.kind === 'card' && (c.card[pin.card]?.unique ?? false);

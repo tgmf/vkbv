@@ -3,6 +3,7 @@
 // `pins` is an edit, which the UI sends to the worker as a preview (04 §4). A refused action returns
 // the player unchanged and the reason.
 import type { Content } from '../content/schemas/content';
+import { mulPm } from '../sim/math';
 import { followedCats } from '../sim/readers';
 import { need } from '../sim/types';
 import type {
@@ -37,7 +38,6 @@ export type Refusal =
   | 'noBranch'
   | 'pastEdge'
   | 'chargeShort'
-  | 'unique'
   | 'specialUsed'
   | 'notAvailable'
   | 'notFollowable'
@@ -134,7 +134,7 @@ export const isSpecial = (p: PlayerState, c: Content, card: CardId, target: Targ
 /**
  * Play a card at the playhead (04 §3.1). On the card's own source object, the first time, the pin is
  * the special (the UI has shown its confirm step). Where the card goes depends on the played-card
- * rule; a unique card is spent under every rule.
+ * rule; a unique card is pinned under every rule, so it is never spent, discarded or drawn again.
  */
 export function playCard(
   p: PlayerState,
@@ -147,7 +147,7 @@ export function playCard(
   const def = need(c.card, card, 'card');
   const special = isSpecial(p, c, card, target);
   const rule = c.tuning.player.playedCardRule;
-  const zone: CardZone = def.unique ? 'spent' : rule;
+  const zone: CardZone = def.unique ? 'pinned' : rule;
   let player = withPin(p, (id, seq) => ({
     id,
     seq,
@@ -186,7 +186,7 @@ export function powerRefusal(
   return null;
 }
 
-/** Place a power at the playhead (04 §3.2): paid now, never refunded. */
+/** Place a power at the playhead (04 §3.2): paid now, never refunded at once. */
 export function usePower(
   p: PlayerState,
   view: PlayerView,
@@ -207,9 +207,14 @@ export function usePower(
   return { player };
 }
 
+/** The cost a withdrawn or moved power pin burns into afterglow (04 §3.2). */
+const burned = (c: Content, power: PowerId): number =>
+  mulPm(c.power[power]?.cost ?? 0, c.tuning.charge.afterglowReturnPerMille);
+
 /**
- * Take a pin off the timeline (04 §3.3), pins ahead of the edge included: an ordinary card returns to
- * the hand under rule `pinned`.
+ * Take a pin off the timeline (04 §3.3), any pin, a unique card's and pins ahead of the edge included:
+ * a card on its pin (rule `pinned`, or a unique card) returns to the hand; a power's cost goes to
+ * afterglow (§3.2), never back to charge at once.
  */
 export function withdraw(
   p: PlayerState,
@@ -219,9 +224,9 @@ export function withdraw(
 ): ActionResult {
   const x = p.pins.find((y) => y.id === pin);
   if (!x) return no(p, 'noPin');
-  if (x.kind === 'card' && c.card[x.card]?.unique) return no(p, 'unique');
   const pins = p.pins.filter((y) => y.id !== pin);
-  if (x.kind === 'power') return { player: { ...p, pins } }; // charge is never refunded
+  if (x.kind === 'power')
+    return { player: { ...p, pins, afterglow: p.afterglow + burned(c, x.power) } };
   const held = p.cards[x.card];
   const back = held?.zone === 'pinned' && held.pin === pin;
   return {
@@ -229,7 +234,10 @@ export function withdraw(
   };
 }
 
-/** Move a pin to another tick up to the edge (04 §3.3): free for cards, the full cost again for powers. */
+/**
+ * Move a pin to another tick up to the edge (04 §3.3), a unique card's included: free for cards; for
+ * powers the full cost again, and the old cost goes to afterglow (§3.2).
+ */
 export function movePin(
   p: PlayerState,
   view: PlayerView,
@@ -239,15 +247,28 @@ export function movePin(
   const x = p.pins.find((y) => y.id === pin);
   if (!x) return no(p, 'noPin');
   if (tick < 0 || tick > view.edge) return no(p, 'pastEdge');
-  if (x.kind === 'card' && c.card[x.card]?.unique) return no(p, 'unique');
-  let charge = p.charge;
+  let { charge, afterglow } = p;
   if (x.kind === 'power') {
     const cost = c.power[x.power]?.cost ?? 0;
     if (charge < cost) return no(p, 'chargeShort');
     charge -= cost;
+    afterglow += burned(c, x.power);
   }
   const pins = byLog(p.pins.map((y) => (y.id === pin ? { ...y, tick } : y)));
-  return { player: { ...p, pins, charge } };
+  return { player: { ...p, pins, charge, afterglow } };
+}
+
+/**
+ * One tick of playback (04 §7): afterglow returns into charge, `charge.afterglowPerTick` at most, up to
+ * the cap. The UI calls it for every tick the playhead advances in playback, behind the edge or at it;
+ * scrubbing, the shuttle backward or fast forward, re-runs and previews return nothing.
+ */
+export function playbackTick(p: PlayerState, c: Content): PlayerState {
+  const d = Math.max(
+    0,
+    Math.min(c.tuning.charge.afterglowPerTick, p.afterglow, c.economy.charge.cap - p.charge),
+  );
+  return d === 0 ? p : { ...p, charge: p.charge + d, afterglow: p.afterglow - d };
 }
 
 /** Follow a protagonist (04 §5): the demo follows Marti only; every other cat is refused. */

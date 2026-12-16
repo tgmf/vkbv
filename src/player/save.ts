@@ -2,6 +2,7 @@
 // Wave results are never saved: they are recomputed from the seed, the pins and the watched facts.
 // Storage is passed in, so tests use a fake and `src/player` never touches `localStorage`.
 import { z } from 'zod';
+import type { Content } from '../content/schemas/content';
 import type { PlayerState } from './state';
 
 export const SAVE_KEY = 'acfw.ch1.v2';
@@ -75,8 +76,8 @@ const PinSchema = z.union([
   }),
 ]);
 
-const PlayerSchema = z.strictObject({
-  v: z.literal(2),
+const PlayerShape = {
+  v: z.literal(3),
   seedRequested: int,
   seed: int,
   pins: z.array(PinSchema),
@@ -92,6 +93,7 @@ const PlayerSchema = z.strictObject({
   reshuffles: int,
   specialsUsed: ids,
   charge: int,
+  afterglow: int,
   paid: ids,
   watched: z.array(FactSchema),
   followed: ids,
@@ -102,6 +104,13 @@ const PlayerSchema = z.strictObject({
   playhead: int,
   marks: z.strictObject({ changedUnwatched: z.array(int) }),
   seen: ids,
+};
+const PlayerSchema = z.strictObject(PlayerShape);
+/** A save from before M8.4: no afterglow, unique cards spent (04 §9). */
+const PlayerV2Schema = z.strictObject({
+  ...PlayerShape,
+  v: z.literal(2),
+  afterglow: z.undefined().optional(),
 });
 
 const SettingsSchema = z.strictObject({
@@ -114,13 +123,34 @@ const SettingsSchema = z.strictObject({
   telemetry: z.boolean().default(true),
 });
 
-const SaveSchema = z.strictObject({ player: PlayerSchema, settings: SettingsSchema });
+const SaveSchema = z.strictObject({
+  player: z.union([PlayerSchema, PlayerV2Schema]),
+  settings: SettingsSchema,
+});
+
+/**
+ * A `v: 2` save as `v: 3` (04 §9): afterglow 0; each unique card in `spent` moves to `pinned` when its
+ * pin is in the log, otherwise to `hand`.
+ */
+function migrate(p: z.infer<typeof PlayerV2Schema> | z.infer<typeof PlayerSchema>, c: Content) {
+  if (p.v === 3) return p as PlayerState;
+  const cards = { ...p.cards };
+  for (const [id, held] of Object.entries(p.cards)) {
+    if (held.zone !== 'spent' || !c.card[id]?.unique) continue;
+    const pin = p.pins.find((x) => x.kind === 'card' && x.card === id);
+    cards[id] = pin ? { zone: 'pinned', pin: pin.id } : { zone: 'hand' };
+  }
+  return { ...p, v: 3, afterglow: 0, cards } as PlayerState;
+}
 
 export const serialize = (player: PlayerState, settings: Settings): string =>
   JSON.stringify({ player, settings });
 
 /** The saved player and settings, or null for anything that is not a valid save. */
-export function deserialize(s: string): { player: PlayerState; settings: Settings } | null {
+export function deserialize(
+  s: string,
+  c: Content,
+): { player: PlayerState; settings: Settings } | null {
   let data: unknown;
   try {
     data = JSON.parse(s);
@@ -128,13 +158,16 @@ export function deserialize(s: string): { player: PlayerState; settings: Setting
     return null;
   }
   const r = SaveSchema.safeParse(data);
-  return r.success ? (r.data as { player: PlayerState; settings: Settings }) : null;
+  return r.success ? { player: migrate(r.data.player, c), settings: r.data.settings } : null;
 }
 
 export const store = (storage: SaveStorage, player: PlayerState, settings: Settings): void =>
   storage.setItem(SAVE_KEY, serialize(player, settings));
 
-export function load(storage: SaveStorage): { player: PlayerState; settings: Settings } | null {
+export function load(
+  storage: SaveStorage,
+  c: Content,
+): { player: PlayerState; settings: Settings } | null {
   const s = storage.getItem(SAVE_KEY);
-  return s === null ? null : deserialize(s);
+  return s === null ? null : deserialize(s, c);
 }

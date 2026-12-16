@@ -65,7 +65,7 @@ try {
   // Saving (04 §9): a saved game is resumed whatever the URL says; the seed in the URL is always the
   // game's requested seed, so the address can be bookmarked or shared (Tagir, M7).
   const storage = window.localStorage;
-  const saved = dev ? null : load(storage);
+  const saved = dev ? null : load(storage, content);
   const broken = !dev && saved === null && storage.getItem(SAVE_KEY) !== null;
   const firstVisit = storage.getItem(SAVE_KEY) === null;
 

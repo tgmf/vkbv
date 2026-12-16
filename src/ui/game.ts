@@ -22,6 +22,7 @@ import {
   advance,
   applyPreview,
   inspect,
+  playbackTick,
   playCard,
   previewNotice,
   setPlayhead,
@@ -1075,7 +1076,8 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
       return;
     }
     markArrived(player, r.player);
-    player = moved ? { ...r.player, playhead: Math.min(at, view.edge) } : r.player;
+    // a tick played: afterglow returns into charge (04 §7)
+    player = playbackTick(moved ? { ...r.player, playhead: Math.min(at, view.edge) } : r.player, c);
     // telemetry (07 §6): each storylet state watched the first time, the anchor
     maxPlayed = Math.max(maxPlayed, reply.fact.tick + 1);
     for (const st of reply.fact.summary.storylets)
@@ -1119,7 +1121,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     const cat = player.followed[0] ?? 'marti';
     if (factAt(t) && t + 1 <= view.edge) {
       const r = advance(player, view, c, { fact: null });
-      if (!r.error) player = r.player;
+      if (!r.error) player = playbackTick(r.player, c); // a tick played (04 §7)
       maxPlayed = Math.max(maxPlayed, t + 1);
       shown = [...shown, ...linesOf(t, nowMs + BUBBLE_MS)];
       return;

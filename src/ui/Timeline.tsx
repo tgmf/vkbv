@@ -1,14 +1,14 @@
 // The timeline (06 §3): clock ruler, weather band, story dots, pins, the presence strip, the playhead,
 // the lantern edge as the bar's right end, a re-run streaming in, the fray, changed-unwatched marks,
 // and the shuttle's controls. Clicks and drags on the bar reach only ticks at or before the playhead.
-// Pins: drag to move, × or Delete to withdraw, a lock on unique pins, hollow or half-filled when they
+// Pins: drag to move, × or Delete to withdraw, a star on unique pins, hollow or half-filled when they
 // fizzled. Pins ahead of the lantern edge wait in a dimmed stack at the bar's right end (M8.4). Edit
 // feedback (06 §6): pulsing dots, the ripple, the end animating, pins sliding into the stack.
 import { createMemo, createSignal, For, onSettled, Show } from 'solid-js';
 import type { Pin } from '../bridge/protocol';
 import { movePin, withdraw } from '../player/actions';
 import { clickable, shuttleTps } from '../player/playback';
-import { isLocked, pinStatus } from '../player/targets';
+import { isUnique, pinStatus } from '../player/targets';
 import { clockText } from './clock';
 import type { Game } from './game';
 import { storyDots } from './story';
@@ -80,7 +80,7 @@ export function Timeline(props: { game: Game; text: Text }) {
     const same = onBar().filter((q) => q.tick === p.tick);
     return (same.indexOf(p) - (same.length - 1) / 2) * 20;
   };
-  const unique = (p: Pin) => isLocked(c(), p);
+  const unique = (p: Pin) => isUnique(c(), p);
   const status = (p: Pin) => pinStatus(ui().view, c(), p);
   const fill = (p: Pin): 'unknown' | 'full' | 'half' | 'hollow' => {
     const s = status(p).fizzled;
@@ -114,7 +114,7 @@ export function Timeline(props: { game: Game; text: Text }) {
         target: targetName(p),
         time: clockText(c(), p.tick),
       }),
-      unique(p) ? props.text('ui.pin.locked') : '',
+      unique(p) ? props.text('ui.pin.unique') : '',
       explain(p),
     ]
       .filter((s) => s !== '')
@@ -139,10 +139,10 @@ export function Timeline(props: { game: Game; text: Text }) {
   };
   const onUp = () => (dragging = false);
 
-  // dragging a pin moves it (04 §3.3); a unique pin is locked
+  // dragging a pin moves it (04 §3.3), a unique card's too
   const onPinDown = (p: Pin, e: PointerEvent) => {
     e.stopPropagation();
-    if (unique(p) || ui().pending) return;
+    if (ui().pending) return;
     const el = e.currentTarget as SVGGElement;
     const svg = el.ownerSVGElement;
     if (!svg) return;
@@ -430,7 +430,7 @@ export function Timeline(props: { game: Game; text: Text }) {
                   class={[
                     'pin',
                     fill(p),
-                    { locked: unique(p) },
+                    { unique: unique(p) },
                   ]}
                   data-testid={`pin-${p.id}`}
                   data-tick={p.tick}
@@ -466,9 +466,12 @@ export function Timeline(props: { game: Game; text: Text }) {
                   </Show>
                   <text y={5}>{pinName(p).slice(0, 1).toUpperCase()}</text>
                   <Show when={unique(p)}>
-                    <path class="lock" d="M5 -14 h8 v6 h-8 z M6.5 -14 v-2 a2.5 2.5 0 0 1 5 0 v2" />
+                    <path
+                      class="star"
+                      d="M9 -17 l1.5 3 3.3 .5 -2.4 2.3 .6 3.3 -3 -1.6 -3 1.6 .6 -3.3 -2.4 -2.3 3.3 -.5 z"
+                    />
                   </Show>
-                  <Show when={shown() && !unique(p)}>
+                  <Show when={shown()}>
                     <g
                       class="withdraw"
                       data-testid={`withdraw-${p.id}`}

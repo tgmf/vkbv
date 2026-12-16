@@ -12,7 +12,8 @@ import {
   store,
   type Settings,
 } from '../../src/player/save';
-import { TINY_DIR } from '../sim/helpers';
+import type { Content } from '../../src/sim/types';
+import { tiny, TINY_DIR } from '../sim/helpers';
 import { driver } from '../helpers/playthrough';
 
 const files = { chapter: readChapterDir(TINY_DIR), tuning: TUNING_FILE, pinsets: { sets: {} } };
@@ -48,7 +49,7 @@ describe('save, reload, continue (04 §9)', () => {
     const storage = memory();
     store(storage, a.player, settings);
     expect(Object.keys(storage.m)).toEqual([SAVE_KEY]);
-    const saved = load(storage);
+    const saved = load(storage, tiny);
     expect(saved).toEqual({ player: a.player, settings });
     // reload: a new session re-runs from tick 0 to the frontier limit, then plays on
     const b = driver(files);
@@ -66,10 +67,10 @@ describe('save, reload, continue (04 §9)', () => {
     const p = driver(files);
     p.start(1, 1);
     const good = serialize(p.player, settings);
-    expect(deserialize(good)).toEqual({ player: p.player, settings });
+    expect(deserialize(good, tiny)).toEqual({ player: p.player, settings });
     // what was shown once per playthrough comes back with it (06 §7, §9)
     const shown = { ...p.player, seen: ['end', 'teaser', 'watch'] };
-    expect(deserialize(serialize(shown, settings))).toEqual({ player: shown, settings });
+    expect(deserialize(serialize(shown, settings), tiny)).toEqual({ player: shown, settings });
     for (const bad of [
       '',
       'not json',
@@ -77,11 +78,12 @@ describe('save, reload, continue (04 §9)', () => {
       JSON.stringify({ player: p.player }),
       JSON.stringify({ player: { ...p.player, charge: 1.5 }, settings }),
       JSON.stringify({ player: { ...p.player, v: 1 }, settings }),
+      JSON.stringify({ player: { ...p.player, afterglow: -0.5 }, settings }),
       JSON.stringify({ player: { ...p.player, seen: [1] }, settings }),
       JSON.stringify({ player: p.player, settings: { ...settings, textSize: 110 } }),
     ])
-      expect(deserialize(bad)).toBeNull();
-    expect(load(memory())).toBeNull();
+      expect(deserialize(bad, tiny)).toBeNull();
+    expect(load(memory(), tiny)).toBeNull();
   });
 
   it('a save from before M8, without the telemetry setting, loads with it on', () => {
@@ -89,7 +91,60 @@ describe('save, reload, continue (04 §9)', () => {
     p.start(1, 1);
     const old: Partial<Settings> = { ...settings };
     delete old.telemetry;
-    const got = deserialize(JSON.stringify({ player: p.player, settings: old }));
+    const got = deserialize(JSON.stringify({ player: p.player, settings: old }), tiny);
     expect(got?.settings).toEqual({ ...settings, telemetry: true });
+  });
+
+  it('a v 2 save (before M8.4) loads as v 3: afterglow 0, unique cards out of spent (04 §9)', () => {
+    const d = driver(files);
+    d.start(1, 1);
+    const poke = tiny.card['poke'];
+    const scare = tiny.card['scare'];
+    if (!poke || !scare) throw new Error('no cards');
+    const unique: Content = {
+      ...tiny,
+      card: { ...tiny.card, poke: { ...poke, unique: true }, scare: { ...scare, unique: true } },
+    };
+    const pin = {
+      id: 'pin1',
+      seq: 1,
+      tick: 3,
+      kind: 'card' as const,
+      card: 'poke',
+      target: { cat: 'hero' },
+      special: false,
+    };
+    // v 2 spent unique cards under every rule: poke with its pin in the log, scare without
+    const v2 = {
+      ...d.player,
+      afterglow: undefined,
+      v: 2,
+      pins: [pin],
+      nextSeq: 2,
+      cards: {
+        ...d.player.cards,
+        poke: { zone: 'spent' },
+        scare: { zone: 'spent' },
+        shift: { zone: 'spent' },
+      },
+    };
+    const got = deserialize(JSON.stringify({ player: v2, settings }), unique);
+    expect(got?.player).toEqual({
+      ...d.player,
+      v: 3,
+      afterglow: 0,
+      pins: [pin],
+      nextSeq: 2,
+      cards: {
+        ...d.player.cards,
+        poke: { zone: 'pinned', pin: 'pin1' },
+        scare: { zone: 'hand' },
+        shift: { zone: 'spent' }, // an ordinary card stays where its rule put it
+      },
+    });
+    // a v 2 save carrying afterglow is not a v 2 save
+    expect(
+      deserialize(JSON.stringify({ player: { ...v2, afterglow: 0 }, settings }), unique),
+    ).toBeNull();
   });
 });

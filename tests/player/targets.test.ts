@@ -5,7 +5,7 @@ import { movePin, playCard, usePower, type Target } from '../../src/player/actio
 import {
   handOf,
   heldRefusal,
-  isLocked,
+  isUnique,
   piles,
   holdRefusal,
   needsConfirm,
@@ -251,12 +251,12 @@ describe('the hand, the piles and locked pins (06 §3, §4)', () => {
     expect(piles(q, discard)).toEqual({ draw: 1, discard: 1 });
   });
 
-  it('a unique card’s pin is locked; others and powers are not', () => {
+  it('a unique card’s pin is marked unique (a star, 06 §3); others and powers are not', () => {
     const poke = tiny.card['poke'];
     if (!poke) throw new Error('no poke');
     const unique: Content = { ...tiny, card: { ...tiny.card, poke: { ...poke, unique: true } } };
-    expect(isLocked(unique, cardPin('poke', { cat: 'hero' }, 1))).toBe(true);
-    expect(isLocked(tiny, cardPin('poke', { cat: 'hero' }, 1))).toBe(false);
-    expect(isLocked(tiny, powerPin('glow', 'home.room', 1))).toBe(false);
+    expect(isUnique(unique, cardPin('poke', { cat: 'hero' }, 1))).toBe(true);
+    expect(isUnique(tiny, cardPin('poke', { cat: 'hero' }, 1))).toBe(false);
+    expect(isUnique(tiny, powerPin('glow', 'home.room', 1))).toBe(false);
   });
 });

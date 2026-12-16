@@ -18,7 +18,7 @@ import { followedCats } from '../sim/readers';
 export type CardZone = 'unfound' | 'hand' | 'pinned' | 'spent' | 'draw' | 'discard';
 
 export interface PlayerState {
-  v: 2;
+  v: 3; // 3 since M8.4 (afterglow; unique cards are never spent)
   seedRequested: number;
   seed: number; // after seed vetting (04 §2)
   pins: Pin[]; // the log, sorted by (tick, seq)
@@ -28,6 +28,7 @@ export interface PlayerState {
   reshuffles: number;
   specialsUsed: CardId[]; // once per playthrough
   charge: number;
+  afterglow: number; // charge burned by withdrawn or moved power pins, returning in playback (04 §3.2, §7)
   paid: string[]; // payout keys already paid (04 §7), sorted
   watched: WatchedFact[]; // sorted by (tick, cat)
   followed: CatId[];
@@ -62,7 +63,7 @@ export function newGame(c: Content, seedRequested: number, seed: number): Player
   for (const card of c.cards) cards[card.id] = { zone: 'unfound' };
   const open = c.regions.filter((r) => r.revealedAtStart).map((r) => r.id);
   return {
-    v: 2,
+    v: 3,
     seedRequested,
     seed,
     pins: [],
@@ -72,6 +73,7 @@ export function newGame(c: Content, seedRequested: number, seed: number): Player
     reshuffles: 0,
     specialsUsed: [],
     charge: c.economy.charge.start,
+    afterglow: 0,
     paid: [],
     watched: [],
     followed: followedCats(c),
