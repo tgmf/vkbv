@@ -24,7 +24,7 @@ export function initialState(
 ): SimState {
   const s: SimState = {
     tick: 0,
-    weather: { now: c.world.weather.initial, startedAt: null, stoppedAt: null },
+    weather: { now: c.world.weather.initial, startedAt: null, stoppedAt: null, rains: 0 },
     facts: [],
     flags: Object.fromEntries(
       Object.entries(c.world.initialFlags ?? {}).map(([k, value]) => [k, { value, until: null }]),

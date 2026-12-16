@@ -5,7 +5,8 @@ import { addFact, emitNamed } from './effects';
 import { perceives, type Source } from './perception';
 import { pinsPhase } from './pins';
 import { siftingPhase } from './sifting';
-import { catNode, catPos, dist2, inWindow, isWindowEnd, nodePos, type PathMemo } from './space';
+import { PPM } from './math';
+import { catNode, catPos, dist2, nodePos, type PathMemo } from './space';
 import { openChoiceActors, storyletsPhase } from './storylets';
 import type {
   BranchPoint,
@@ -19,6 +20,7 @@ import type {
   Streams,
 } from './types';
 import { isLive, need, newDecisionMemo, type DecisionMemo } from './types';
+import { nextWeather } from './weather';
 
 /** Thrown inside a step when it meets a branch point beyond the decided list. */
 interface NeedBranch {
@@ -166,38 +168,36 @@ function pinsAndEffects(ctx: Ctx): void {
   }
 }
 
-/** Phase 2: rain starts and stops as hazards inside their windows, certain at the window's end (03 §7). */
+/**
+ * Phase 2: rain starts and stops by the hazards of 03 §7 (authored rain in its windows, certain at a
+ * window's end; hazard rain after a dry spell). A branch point unless the chance is 0 or certain.
+ */
 function weather(ctx: Ctx): void {
   const { c, s, t } = ctx;
-  const w = c.world.weather;
   const change = (now: 'rain' | 'dry') => {
     s.weather.now = now;
     const name = now === 'rain' ? 'rainStarted' : 'rainStopped';
-    if (now === 'rain') s.weather.startedAt = t;
-    else s.weather.stoppedAt = t;
+    if (now === 'rain') {
+      s.weather.startedAt = t;
+      s.weather.rains += 1;
+    } else s.weather.stoppedAt = t;
     addFact(ctx, name);
     emitNamed(ctx, name, { pos: [0, 0], node: c.nodes[0]?.id ?? '' }, { global: true });
   };
-  const hazard = (rule: typeof w.rainStart, key: string): boolean => {
-    if (isWindowEnd(c, t, rule.window)) return true;
-    const ppm = rule.perMille * 1000;
-    return (
+  const next = nextWeather(
+    c,
+    s.weather,
+    t,
+    (ppm, key) =>
       ctx.pick({
         key,
         options: [
           { label: 'change', ppm },
-          { label: 'stay', ppm: 1_000_000 - ppm },
+          { label: 'stay', ppm: PPM - ppm },
         ],
-      }) === 0
-    );
-  };
-  if (s.weather.now === 'dry' && s.weather.startedAt === null) {
-    if (inWindow(c, t, w.rainStart.window) && hazard(w.rainStart, 'weather:rain')) change('rain');
-  } else if (s.weather.now === 'rain' && s.weather.startedAt !== null) {
-    const longEnough = t - s.weather.startedAt >= (w.rainStop.minDurationTicks ?? 0);
-    if (longEnough && inWindow(c, t, w.rainStop.window) && hazard(w.rainStop, 'weather:stop'))
-      change('dry');
-  }
+      }) === 0,
+  );
+  if (next) change(next);
 }
 
 /**

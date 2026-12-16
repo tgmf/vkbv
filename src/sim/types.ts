@@ -103,7 +103,8 @@ export interface Echo {
 
 export interface SimState {
   tick: number;
-  weather: { now: 'dry' | 'rain'; startedAt: number | null; stoppedAt: number | null };
+  /** rains: how many have started (03 §7). */
+  weather: { now: 'dry' | 'rain'; startedAt: number | null; stoppedAt: number | null; rains: number };
   facts: string[]; // sorted, never removed
   flags: Record<string, Flag>; // `name` or `name@node`
   counters: Record<string, number>;

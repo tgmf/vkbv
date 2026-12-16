@@ -19,8 +19,21 @@ export const WorldSchema = obj({
   initialFlags: z.record(id, int).optional(),
   weather: obj({
     initial: z.enum(['dry', 'rain']),
-    rainStart: obj({ window: clockWindow, perMille: pm, minDurationTicks: int.optional() }),
-    rainStop: obj({ window: clockWindow, perMille: pm, minDurationTicks: int.optional() }),
+    // authored rain by day (03 §7): a start window, then a stop window after minDurationTicks
+    authored: z.array(
+      obj({
+        day: int.min(1),
+        start: obj({ window: clockWindow, perMille: pm }),
+        stop: obj({ window: clockWindow, perMille: pm, minDurationTicks: int.min(0) }),
+      }),
+    ),
+    // hazard rain (03 §7): after minDryTicks dry, startPpm a tick; after minDurationTicks, stopPpm
+    hazard: obj({
+      minDryTicks: int.min(0),
+      startPpm: int.min(0).max(1_000_000),
+      stopPpm: int.min(0).max(1_000_000),
+      minDurationTicks: int.min(0),
+    }).optional(),
   }),
   perception: obj({
     rainSightPerMille: pm,

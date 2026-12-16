@@ -7,8 +7,20 @@
   "engineFacts": ["rainStarted", "rainStopped"],
   "weather": {
     "initial": "dry",
-    "rainStart": { "window": ["16:30", "17:30"], "perMille": 25 },
-    "rainStop": { "minDurationTicks": 110, "window": ["21:30", "22:30"], "perMille": 18 }
+    "authored": [
+      {
+        "day": 1,
+        "start": { "window": ["16:30", "17:30"], "perMille": 25 },
+        "stop": { "minDurationTicks": 110, "window": ["21:30", "22:30"], "perMille": 18 }
+      }
+    ],
+    "hazard": {
+      "minDryTicks": 2880,
+      "startPpm": 350,
+      "stopPpm": 4000,
+      "minDurationTicks": 60,
+      "note": "Tagir, 2026-12-16: rain after day 1 is a rare random event, at least 48 game hours after the last rain stopped. startPpm and stopPpm are placeholders (about two days' wait on average after the dry spell; about four hours of rain)."
+    }
   },
   "perception": {
     "rainSightPerMille": 400,

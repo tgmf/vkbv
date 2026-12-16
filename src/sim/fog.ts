@@ -60,7 +60,6 @@ import {
   catNode,
   catPos,
   edgeBetween,
-  inWindow,
   nodePos,
   path,
   within,
@@ -82,6 +81,7 @@ import type {
   StandIns,
 } from './types';
 import { need, newDecisionMemo, type DecisionMemo } from './types';
+import { rainStartPpm, rainStopPpm } from './weather';
 
 /** One possible state of a fogged cat (03 §13.2). Walking and durations count fog steps. */
 export interface ChainState {
@@ -164,6 +164,8 @@ export interface FogCase {
   weather: Weather;
   /** While raining in a projection: the start tick's distribution, [tick, ppm] by tick (03 §13.5). */
   rainStart: [number, number][];
+  /** While stopped in a projection: the last stop tick's distribution, [tick, ppm] by tick (03 §7). */
+  rainStop: [number, number][];
   /** Each link's value in this case: 0 (not yet) or 1 (03 §13.5), by link key. */
   links: Record<string, 0 | 1>;
   cats: Record<CatId, FogCat>;
@@ -791,6 +793,7 @@ export function initialFog(setup: FogSetup, fogged: readonly CatId[]): Fog {
     weight: WAVE_TOTAL,
     weather: c.world.weather.initial === 'rain' ? 'rain' : 'dry',
     rainStart: c.world.weather.initial === 'rain' ? [[0, PPM]] : [],
+    rainStop: [],
     links,
     cats: {},
     q: initialQuantities(c),
@@ -2564,67 +2567,80 @@ function cloneQ(q: Quantities): Quantities {
 
 // --- weather cases, links, merging (03 §13.5) ---------------------------------------------------------
 
-/** The weather hazard at tick u, in ppm: inside the window `perMille`, certain at its last tick. */
-function hazardAt(
-  c: Content,
-  u: number,
-  h: { window: [string, string]; perMille: number },
-): number {
-  if (!inWindow(c, u, h.window)) return 0;
-  return inWindow(c, u + 1, h.window) ? h.perMille * 1000 : PPM;
-}
-
 /** Copies a case with a new weight and weather (chains and quantities shared until changed). */
 const withWeather = (
   fc: FogCase,
   weight: number,
   weather: Weather,
   rainStart: [number, number][],
+  rainStop: [number, number][],
 ): FogCase => ({
   ...fc,
   weight,
   weather,
   rainStart,
+  rainStop,
   q: cloneQ(fc.q),
 });
 
-/** Splits cases where the weather changes during the step [t, t + K) (projections only). */
+const total = (xs: readonly [unknown, number][]): number => xs.reduce((a, [, p]) => a + p, 0);
+
+/**
+ * Splits cases where the weather changes during the step [t, t + K) (projections only), by the
+ * hazards of 03 §7. A raining case tracks its start tick's distribution (for the stop), a stopped one
+ * its last stop's (for hazard rain after a dry spell); a case that never rained has none.
+ */
 function weatherSplit(setup: FogSetup, cases: readonly FogCase[], t: number): FogCase[] {
   const { c } = setup;
   const K = c.tuning.fog.stepTicks;
-  const { rainStart: start, rainStop: stop } = c.world.weather;
   const out: FogCase[] = [];
-  for (const fc of cases) {
-    if (fc.weather === 'dry') {
+  /** From each [tick, ppm] entry: the mass changing at each tick of the step, and the rest kept. */
+  const hazards = (
+    from: readonly [number | null, number][],
+    ppmAt: (u: number, at: number | null) => number,
+  ) => {
+    const at: [number, number][] = [];
+    const left: [number, number][] = [];
+    let changed = 0;
+    for (const [x, r] of from) {
       let surv = PPM;
-      const starts: [number, number][] = [];
       for (let u = t; u < t + K; u++) {
-        const p = times(surv, hazardAt(c, u, start));
-        if (p > 0) starts.push([u, p]);
+        const p = times(surv, ppmAt(u, x));
+        if (p === 0) continue;
+        const seen = at.find((y) => y[0] === u);
+        if (seen) seen[1] += times(r, p);
+        else at.push([u, times(r, p)]);
         surv -= p;
       }
-      const w = times(fc.weight, PPM - surv);
-      if (w === 0 || starts.length === 0) {
+      changed += times(r, PPM - surv);
+      if (surv > 0 && x !== null) left.push([x, times(r, surv)]);
+    }
+    at.sort((a, b) => a[0] - b[0]);
+    return { at: at.filter(([, p]) => p > 0), left, changed };
+  };
+  for (const fc of cases) {
+    if (fc.weather === 'rain') {
+      // a rain whose start is unknown (no projection before) is taken as just started
+      const from = fc.rainStart.length > 0 ? fc.rainStart : ([[t, PPM]] as [number, number][]);
+      const { at, left, changed } = hazards(from, (u, s) => rainStopPpm(c, u, s ?? t));
+      const w = left.length === 0 ? fc.weight : times(fc.weight, changed);
+      if (w === 0 || at.length === 0) {
         out.push(fc);
         continue;
       }
-      if (fc.weight - w > 0) out.push({ ...fc, weight: fc.weight - w });
-      const rain = withWeather(fc, w, 'rain', split(starts, PPM - surv));
-      setFact(rain.q, 'rainStarted', PPM);
-      for (const def of c.cats) addHeard(rain.q, def.id, 'rainStarted', PPM);
-      out.push(rain);
-    } else if (fc.weather === 'rain') {
-      let stopped = 0;
-      const left: [number, number][] = [];
-      for (const [s, r] of fc.rainStart) {
-        let surv = PPM;
-        for (let u = t; u < t + K; u++)
-          if (u - s >= (stop.minDurationTicks ?? 0)) surv -= times(surv, hazardAt(c, u, stop));
-        stopped += times(r, PPM - surv);
-        if (surv > 0) left.push([s, times(r, surv)]);
-      }
-      const w = left.length === 0 ? fc.weight : times(fc.weight, stopped);
-      if (w === 0) {
+      if (fc.weight - w > 0)
+        out.push({ ...fc, weight: fc.weight - w, rainStart: split(left, total(left)) });
+      const dry = withWeather(fc, w, 'stopped', [], split(at, total(at)));
+      setFact(dry.q, 'rainStopped', PPM);
+      for (const def of c.cats) addHeard(dry.q, def.id, 'rainStopped', PPM);
+      out.push(dry);
+    } else {
+      // never rained: one entry, no last stop; stopped: the last stop's distribution
+      const from: [number | null, number][] =
+        fc.weather === 'dry' ? [[null, PPM]] : fc.rainStop.length > 0 ? fc.rainStop : [[t, PPM]];
+      const { at, left, changed } = hazards(from, (u, last) => rainStartPpm(c, u, last));
+      const w = left.length === 0 && fc.weather !== 'dry' ? fc.weight : times(fc.weight, changed);
+      if (w === 0 || at.length === 0) {
         out.push(fc);
         continue;
       }
@@ -2632,16 +2648,13 @@ function weatherSplit(setup: FogSetup, cases: readonly FogCase[], t: number): Fo
         out.push({
           ...fc,
           weight: fc.weight - w,
-          rainStart: split(
-            left,
-            left.reduce((a, [, p]) => a + p, 0),
-          ),
+          ...(fc.weather === 'stopped' && { rainStop: split(left, total(left)) }),
         });
-      const dry = withWeather(fc, w, 'stopped', []);
-      setFact(dry.q, 'rainStopped', PPM);
-      for (const def of c.cats) addHeard(dry.q, def.id, 'rainStopped', PPM);
-      out.push(dry);
-    } else out.push(fc);
+      const rain = withWeather(fc, w, 'rain', split(at, total(at)), []);
+      setFact(rain.q, 'rainStarted', PPM);
+      for (const def of c.cats) addHeard(rain.q, def.id, 'rainStarted', PPM);
+      out.push(rain);
+    }
   }
   return out;
 }
@@ -2746,24 +2759,23 @@ export function mergeCases(setup: FogSetup, cases: readonly FogCase[]): FogCase[
         conds: parts.reduce((a, x) => (x.s > a.s ? x : a), { s: -1, cat: { conds: -1 } }).cat.conds,
       };
     }
-    const rain: [number, number][] = [];
-    for (const x of g)
-      for (const [s, p] of x.rainStart) {
-        const seen = rain.find((y) => y[0] === s);
-        if (seen) seen[1] += times(p, share(x));
-        else rain.push([s, times(p, share(x))]);
-      }
-    rain.sort((a, b) => a[0] - b[0]);
+    /** A tick distribution of the group, mixed by weight. */
+    const mixTicks = (of: (x: FogCase) => [number, number][]): [number, number][] => {
+      const out: [number, number][] = [];
+      for (const x of g)
+        for (const [s, p] of of(x)) {
+          const seen = out.find((y) => y[0] === s);
+          if (seen) seen[1] += times(p, share(x));
+          else out.push([s, times(p, share(x))]);
+        }
+      out.sort((a, b) => a[0] - b[0]);
+      return out.length > 0 ? split(out, total(out)) : [];
+    };
     return {
       weight,
       weather: first.weather,
-      rainStart:
-        rain.length > 0
-          ? split(
-              rain,
-              rain.reduce((a, [, p]) => a + p, 0),
-            )
-          : [],
+      rainStart: mixTicks((x) => x.rainStart),
+      rainStop: mixTicks((x) => x.rainStop),
       links: first.links,
       cats,
       q: mixQuantities(

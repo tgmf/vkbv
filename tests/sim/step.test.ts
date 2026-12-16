@@ -67,6 +67,7 @@ describe('weather', () => {
       const started = last?.weather.startedAt ?? -1;
       expect(started).toBeGreaterThanOrEqual(60); // 07:00
       expect(started).toBeLessThanOrEqual(90); // 07:30
+      expect(last?.weather.rains).toBe(1); // the tiny world has no hazard rain
       if (last?.weather.stoppedAt != null) {
         expect(last.weather.stoppedAt - started).toBeGreaterThanOrEqual(10);
         expect(last.weather.stoppedAt).toBeLessThanOrEqual(120);
@@ -77,7 +78,7 @@ describe('weather', () => {
   it('with every hazard roll saying stay, the rain still starts at the window end', () => {
     const ctx = makeCtx(tiny, { t: 90 }); // 07:30
     const r = step(tiny, 1, ctx.streams, ctx.s, [], () => 1);
-    expect(r.state?.weather).toMatchObject({ now: 'rain', startedAt: 90 });
+    expect(r.state?.weather).toMatchObject({ now: 'rain', startedAt: 90, rains: 1 });
     expect(r.state?.facts).toContain('rainStarted');
   });
 });

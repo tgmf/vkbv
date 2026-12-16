@@ -3,7 +3,7 @@
 // streaming a frame per tick. There is no fray and no end of the day (Q-1216-6). Also the whole-day run (03 §13.1) and the projection from
 // a wave, for strain (§14).
 import { projectToEnd, type Projection } from './backward';
-import { pointMass, type Fog, type FogSetup } from './fog';
+import { pointMass, type Fog, type FogCase, type FogSetup } from './fog';
 import { INACTIVE, setFact } from './fog-quantities';
 import { frameOf, progressOf, requirementChances } from './frames';
 import { sortPins } from './history';
@@ -447,12 +447,21 @@ export const projectFrom = (setup: FogSetup, wave: Wave, pins: readonly Pin[]): 
 
 /**
  * Where a projection from a wave starts (03 §13.1): every live cat a point mass at its live state,
- * and what the lantern holds (facts, flags, counters, its storylets' states) fixed in every case.
+ * and what the lantern holds (facts, flags, counters, its storylets' states, the weather) fixed in
+ * every case.
  * Running effects of the lantern are not carried over (an approximation).
  */
 export function projectionFog(setup: FogSetup, wave: Wave): Fog {
   const { c } = setup;
   const { sim, live, heldStorylets } = wave.lantern;
+  // the lantern's weather, with the tick its hazards count from (03 §7)
+  const { now, startedAt, stoppedAt } = sim.weather;
+  const weather: Pick<FogCase, 'weather' | 'rainStart' | 'rainStop'> =
+    now === 'rain'
+      ? { weather: 'rain', rainStart: [[startedAt ?? 0, PPM]], rainStop: [] }
+      : stoppedAt === null
+        ? { weather: 'dry', rainStart: [], rainStop: [] }
+        : { weather: 'stopped', rainStart: [], rainStop: [[stoppedAt, PPM]] };
   const cases = wave.fog.cases.map((fc) => {
     const cats = { ...fc.cats };
     for (const id of live) {
@@ -481,7 +490,7 @@ export function projectionFog(setup: FogSetup, wave: Wave): Fog {
       const roles = Object.keys(run.roles).length > 0 ? run.roles : null;
       q.storylets[sl.id] = { p: { [run.state ?? INACTIVE]: PPM }, roles };
     }
-    return { ...fc, cats, q };
+    return { ...fc, ...weather, cats, q };
   });
   return { tick: wave.fog.tick, cases };
 }

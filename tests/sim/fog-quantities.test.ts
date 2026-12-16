@@ -194,14 +194,16 @@ describe('cases (03 §13.5)', () => {
     });
   }, 60_000);
 
-  it('the weather splits into rain and stopped cases; rain has surely started by its window’s end', () => {
+  it('the weather splits into rain and stopped cases; day 1’s rain has surely started by its window’s end', () => {
     const c = ch1Coarse;
     // past the end of the start window, rounded up to a fog step
     const minutes = (hhmm: string) => {
       const [h = 0, m = 0] = hhmm.split(':').map(Number);
       return h * 60 + m;
     };
-    const end = minutes(c.world.weather.rainStart.window[1]) - minutes(c.world.startClock);
+    const day1 = c.world.weather.authored.find((a) => a.day === 1);
+    if (!day1) throw new Error('no authored rain on day 1');
+    const end = minutes(day1.start.window[1]) - minutes(c.world.startClock);
     const K = c.tuning.fog.stepTicks;
     const fog = project(c, Math.ceil((end + 1) / K) * K, () => undefined);
     expect(fog.cases.every((fc) => fc.weather !== 'dry')).toBe(true);
