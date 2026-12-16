@@ -21,6 +21,25 @@ export interface SessionSummary {
   breakAlertsConfirmed: number;
   recomputeMedianMs: number | null;
   recomputeMaxMs: number | null;
+  recomputeMsPerTickMax: number | null;
+  /** `recompute` events whose action had sent more than one request (04 §4: never). */
+  recomputeExtraRequests: number;
+  /** The last `fray_seen`'s causes: how many with a tick, how many never close. */
+  frayCauses: { causes: number; neverClose: number } | null;
+  /** At the first `anchor_reached` (Q-1216-4: dead ends and hoarding). */
+  atAnchor: {
+    uniquesHeldUnplayed: number;
+    chargeLeft: number;
+    afterglowReturned: number;
+    ticksWaitingForCharge: number;
+  } | null;
+  /** At the last `session_end`. */
+  atEnd: {
+    pinsAhead: number;
+    uniquesHeldUnplayed: number;
+    chargeLeft: number;
+    afterglow: number;
+  } | null;
   hintsShown: string[];
   objectsInspected: number;
   cta: string[];
@@ -78,6 +97,11 @@ export function summarizeSession(
         ? (ms[(ms.length - 1) / 2] ?? null)
         : Math.round(((ms[ms.length / 2 - 1] ?? 0) + (ms[ms.length / 2] ?? 0)) / 2);
   const alerts = of('break_alert');
+  const perTick = of('recompute').map((e) => Number(e.props['msPerTick'] ?? 0));
+  const lastFray = of('fray_seen').at(-1);
+  const end = of('session_end').at(-1);
+  const pick = <K extends string>(e: TelemetryEvent, keys: readonly K[]) =>
+    Object.fromEntries(keys.map((k) => [k, Number(e.props[k] ?? 0)])) as Record<K, number>;
 
   return {
     sessions: order.length,
@@ -99,6 +123,21 @@ export function summarizeSession(
     breakAlertsConfirmed: alerts.filter((e) => e.props['confirmed'] === true).length,
     recomputeMedianMs: median,
     recomputeMaxMs: ms.length === 0 ? null : (ms[ms.length - 1] ?? null),
+    recomputeMsPerTickMax: perTick.length === 0 ? null : Math.max(...perTick),
+    recomputeExtraRequests: of('recompute').filter((e) => Number(e.props['requests'] ?? 1) > 1)
+      .length,
+    frayCauses: lastFray ? pick(lastFray, ['causes', 'neverClose'] as const) : null,
+    atAnchor: anchor
+      ? pick(anchor, [
+          'uniquesHeldUnplayed',
+          'chargeLeft',
+          'afterglowReturned',
+          'ticksWaitingForCharge',
+        ] as const)
+      : null,
+    atEnd: end
+      ? pick(end, ['pinsAhead', 'uniquesHeldUnplayed', 'chargeLeft', 'afterglow'] as const)
+      : null,
     hintsShown: of('hint_shown').map((e) => String(e.props['id'])),
     objectsInspected: new Set(of('inspect').map((e) => String(e.props['object']))).size,
     cta: of('cta_click').map((e) => String(e.props['which'])),

@@ -396,7 +396,28 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     set: new Set(),
   };
   // M8: telemetry's counters for this page load (07 §6)
-  const counts = { pins: 0, withdrawals: 0, scrollBacks: 0, powers: 0, gazes: 0, recomputes: 0 };
+  const counts = {
+    pins: 0,
+    withdrawals: 0,
+    scrollBacks: 0,
+    powers: 0,
+    gazes: 0,
+    recomputes: 0,
+    afterglowReturned: 0,
+    ticksWaitingForCharge: 0,
+  };
+  /** A tick played (04 §7): afterglow returns into charge; telemetry counts it (07 §6). */
+  const playedTick = (p: PlayerState): PlayerState => {
+    const next = playbackTick(p, c);
+    counts.afterglowReturned += next.charge - p.charge;
+    const cheapest = Math.min(...c.powers.map((x) => x.cost));
+    if (next.afterglow > 0 && next.charge < cheapest) counts.ticksWaitingForCharge += 1;
+    return next;
+  };
+  /** Unique cards in the hand, never played (07 §6). */
+  const uniquesHeld = (): number =>
+    Object.entries(player.cards).filter(([id, x]) => x.zone === 'hand' && c.card[id]?.unique)
+      .length;
   const watchedStates = new Set<string>(); // `story_watched`: first time in this session
   let maxPlayed = 0; // the highest tick ever played through (`behindLimit`)
   let back: { from: number; to: number } | null = null; // a backward move under way (`scroll_back`)
@@ -701,12 +722,19 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
           rec.msPerTick = r.stats.msPerTick;
           rec.firstMs = ms;
         }
-        if (counts.recomputes % RECOMPUTE_EVERY === 0 || ms > c.tuning.budgets.recomputeMs)
+        const requests = rec?.requests ?? 1;
+        if (
+          counts.recomputes % RECOMPUTE_EVERY === 0 ||
+          ms > c.tuning.budgets.recomputeMs ||
+          requests > 1
+        )
           track('recompute', {
             ms,
             ticks: Math.max(0, r.edge - fromTick),
+            msPerTick: r.stats.msPerTick,
             cases: r.stats.cases[r.edge] ?? 0,
             live: r.stats.live[r.edge] ?? 0,
+            requests,
           });
       }
       return reply;
@@ -1089,7 +1117,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     }
     markArrived(player, r.player);
     // a tick played: afterglow returns into charge (04 §7)
-    player = playbackTick(moved ? { ...r.player, playhead: Math.min(at, view.edge) } : r.player, c);
+    player = playedTick(moved ? { ...r.player, playhead: Math.min(at, view.edge) } : r.player);
     // telemetry (07 §6): each storylet state watched the first time, the anchor
     maxPlayed = Math.max(maxPlayed, reply.fact.tick + 1);
     for (const st of reply.fact.summary.storylets)
@@ -1106,6 +1134,10 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
         scrollBacks: counts.scrollBacks,
         powers: counts.powers,
         gazes: counts.gazes,
+        uniquesHeldUnplayed: uniquesHeld(),
+        chargeLeft: player.charge,
+        afterglowReturned: counts.afterglowReturned,
+        ticksWaitingForCharge: counts.ticksWaitingForCharge,
       });
     }
     if (moved) return;
@@ -1133,7 +1165,7 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
     const cat = player.followed[0] ?? 'marti';
     if (factAt(t) && t + 1 <= view.edge) {
       const r = advance(player, view, c, { fact: null });
-      if (!r.error) player = playbackTick(r.player, c); // a tick played (04 §7)
+      if (!r.error) player = playedTick(r.player); // a tick played (04 §7)
       maxPlayed = Math.max(maxPlayed, t + 1);
       shown = [...shown, ...linesOf(t, nowMs + BUBBLE_MS)];
       return;
@@ -1497,6 +1529,10 @@ export function createGame(content: Content, sim: SimClient, opts: GameOptions =
         story: player.frontier.story,
         lanternEdge: view.edge,
         anchorWatched: player.anchorWatched,
+        pinsAhead: player.pins.filter((p) => p.tick > view.edge).length,
+        uniquesHeldUnplayed: uniquesHeld(),
+        chargeLeft: player.charge,
+        afterglow: player.afterglow,
       });
     },
     perf: () => ({ actions: perfActions, observes: observeMs }),

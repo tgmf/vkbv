@@ -64,6 +64,11 @@ the break alert; anything they laughed at.
 | `luresBeforeFirstMartiOut` | lure placements before the first `story_watched` of `door_lure.out` |
 | `breakAlerts`, `breakAlertsConfirmed` | counts |
 | `recomputeMedianMs`, `recomputeMaxMs` | from `recompute` events |
+| `recomputeMsPerTickMax` | the highest ms per tick of a `recompute` event (M8.4) |
+| `recomputeExtraRequests` | `recompute` events whose action had sent more than one request (should be 0, `04` §4) |
+| `frayCauses` | the last `fray_seen`'s causes: how many with a tick, how many never close |
+| `atAnchor` | at the first `anchor_reached`: unique cards held unplayed, charge left, afterglow returned, playback ticks waiting for charge (Q-1216-4) |
+| `atEnd` | at the last `session_end`: pins ahead, unique cards held unplayed, charge left, afterglow |
 | `hintsShown` | list of hint ids in order |
 | `objectsInspected` | count of distinct `inspect` objects |
 | `cta` | list of `cta_click` values |

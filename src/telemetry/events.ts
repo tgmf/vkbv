@@ -30,7 +30,14 @@ export interface EventProps {
   fray_seen: { tick: number; causes: number; neverClose: number };
   hint_shown: { id: string };
   story_watched: { state: string; tick: number };
-  recompute: { ms: number; ticks: number; cases: number; live: number };
+  recompute: {
+    ms: number;
+    ticks: number;
+    msPerTick: number;
+    cases: number;
+    live: number;
+    requests: number; // the recompute requests the action sent so far (one, by 04 §4)
+  };
   anchor_reached: {
     realSeconds: number;
     pins: number;
@@ -38,9 +45,22 @@ export interface EventProps {
     scrollBacks: number;
     powers: number;
     gazes: number;
+    uniquesHeldUnplayed: number;
+    chargeLeft: number;
+    afterglowReturned: number;
+    ticksWaitingForCharge: number; // playback ticks with afterglow above 0 and charge below the cheapest power
   };
   cta_click: { which: string };
-  session_end: { realSeconds: number; story: number; lanternEdge: number; anchorWatched: boolean };
+  session_end: {
+    realSeconds: number;
+    story: number;
+    lanternEdge: number;
+    anchorWatched: boolean;
+    pinsAhead: number;
+    uniquesHeldUnplayed: number;
+    chargeLeft: number;
+    afterglow: number;
+  };
 }
 
 export type EventName = keyof EventProps;

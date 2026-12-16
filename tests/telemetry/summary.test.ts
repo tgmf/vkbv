@@ -66,7 +66,7 @@ function playSession(): Telemetry {
     special: false,
     behindLimit: false,
   });
-  a.at(91_000, 'recompute', { ms: 80, ticks: 10, cases: 1, live: 1 });
+  a.at(91_000, 'recompute', { ms: 80, ticks: 10, msPerTick: 8, cases: 1, live: 1, requests: 1 });
   a.at(120_000, 'hint_shown', { id: 'card' });
   a.at(200_000, 'scroll_back', { fromTick: 300, toTick: 100 });
   a.at(210_000, 'card_played', {
@@ -76,16 +76,27 @@ function playSession(): Telemetry {
     special: false,
     behindLimit: true,
   });
-  a.at(211_000, 'recompute', { ms: 120, ticks: 200, cases: 3, live: 2 });
+  a.at(211_000, 'recompute', {
+    ms: 120,
+    ticks: 200,
+    msPerTick: 12.5,
+    cases: 3,
+    live: 2,
+    requests: 2,
+  });
   a.at(300_000, 'fray_seen', { tick: 1080, causes: 2, neverClose: 1 });
   a.at(400_000, 'power_used', { power: 'lure', tick: 715, place: 'flat.door' });
-  a.at(401_000, 'recompute', { ms: 60, ticks: 30, cases: 2, live: 1 });
+  a.at(401_000, 'recompute', { ms: 60, ticks: 30, msPerTick: 9, cases: 2, live: 1, requests: 1 });
   a.at(500_000, 'pin_moved', { kind: 'card', fromTick: 100, toTick: 90 });
   a.at(600_000, 'session_end', {
     realSeconds: 600,
     story: 10,
     lanternEdge: 1080,
     anchorWatched: false,
+    pinsAhead: 2,
+    uniquesHeldUnplayed: 1,
+    chargeLeft: 40,
+    afterglow: 16,
   });
   // second page load (a reload): 5 minutes more, the clock starts again
   const b = scripted(storage, 'b');
@@ -119,6 +130,10 @@ function playSession(): Telemetry {
     scrollBacks: 0,
     powers: 3,
     gazes: 1,
+    uniquesHeldUnplayed: 0,
+    chargeLeft: 60,
+    afterglowReturned: 80,
+    ticksWaitingForCharge: 25,
   });
   b.at(200_000, 'cta_click', { which: 'follow' });
   b.at(300_000, 'session_end', {
@@ -126,6 +141,10 @@ function playSession(): Telemetry {
     story: 100,
     lanternEdge: 845,
     anchorWatched: true,
+    pinsAhead: 0,
+    uniquesHeldUnplayed: 0,
+    chargeLeft: 55,
+    afterglow: 0,
   });
   return b.tel;
 }
@@ -152,6 +171,16 @@ describe('summarizeSession', () => {
       breakAlertsConfirmed: 1,
       recomputeMedianMs: 80,
       recomputeMaxMs: 120,
+      recomputeMsPerTickMax: 12.5,
+      recomputeExtraRequests: 1,
+      frayCauses: { causes: 2, neverClose: 1 },
+      atAnchor: {
+        uniquesHeldUnplayed: 0,
+        chargeLeft: 60,
+        afterglowReturned: 80,
+        ticksWaitingForCharge: 25,
+      },
+      atEnd: { pinsAhead: 0, uniquesHeldUnplayed: 0, chargeLeft: 55, afterglow: 0 },
       hintsShown: ['watch', 'card'],
       objectsInspected: 2,
       cta: ['follow'],
@@ -165,6 +194,12 @@ describe('summarizeSession', () => {
     expect(s.reachedAnchor).toBe(false);
     expect(s.minutesToAnchor).toBeNull();
     expect(s.recomputeMedianMs).toBeNull();
+    expect([s.recomputeMsPerTickMax, s.frayCauses, s.atAnchor, s.atEnd]).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(s.luresBeforeFirstMartiOut).toBe(0);
   });
 });
