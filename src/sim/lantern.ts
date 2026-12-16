@@ -225,6 +225,12 @@ const withoutCat = (fog: Fog, id: CatId): Fog => ({
   }),
 });
 
+/** Test hooks (03 §18, one pass): called as a tick's lantern step and a fog step (its start tick) run. */
+export interface StepHooks {
+  lantern?(t: number): void;
+  fog?(t: number): void;
+}
+
 /**
  * Advances the wave one tick (03 §14, §15.1). `followed` are the protagonists whose perception
  * places cats; `watched` the watched facts a re-run imposes (§15.5), each at the step from its tick.
@@ -239,11 +245,13 @@ export function advance(
   followed: readonly CatId[],
   watched: readonly WatchedFact[] = [],
   beforeEvidence?: (fog: Fog) => void,
+  hooks?: StepHooks,
 ): Wave {
   const { c, seed } = setup;
   const K = c.tuning.fog.stepTicks;
   const lan = wave.lantern;
   const t0 = lan.sim.tick;
+  hooks?.lantern?.(t0);
   // 1. the lantern's step, reading the fog
   const streams = uniformStreams(c, 0);
   const r = step(
@@ -287,6 +295,7 @@ export function advance(
   const stepped = fog.tick + K <= t;
   if (!stepped) beforeEvidence?.(fog);
   if (stepped) {
+    hooks?.fog?.(fog.tick);
     fog = fogStep(setup, fog, held, false, sim, pins, events, fogFx);
     beforeEvidence?.(fog);
     events = [];

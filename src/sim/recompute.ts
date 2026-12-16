@@ -5,9 +5,9 @@
 import { projectToEnd, type Projection } from './backward';
 import { pointMass, type Fog, type FogSetup } from './fog';
 import { INACTIVE, setFact } from './fog-quantities';
-import { frameOf } from './frames';
+import { frameOf, progressOf, requirementChances } from './frames';
 import { sortPins } from './history';
-import { advance, initialWave, type Wave } from './lantern';
+import { advance, initialWave, type StepHooks, type Wave } from './lantern';
 import { PPM } from './math';
 import { watch } from './observe';
 import { followedCats } from './readers';
@@ -80,6 +80,7 @@ function tickOf(
   pins: readonly Pin[],
   followed: readonly CatId[],
   watched: readonly WatchedFact[],
+  hooks?: StepHooks,
 ): { next: Wave | null; frame: Frame; view: Record<CatId, WatchedFact>; trace: TickTrace } {
   const { c } = setup;
   const sim = w.lantern.sim;
@@ -88,7 +89,7 @@ function tickOf(
     w.fray !== null ||
     sim.tick >= c.world.ticks ||
     (reached !== null && sim.tick >= reached + c.tuning.end.afterAnchorTicks);
-  const next = terminal ? null : advance(setup, w, pins, followed, watched);
+  const next = terminal ? null : advance(setup, w, pins, followed, watched, undefined, hooks);
   const frame = frameOf(setup, w, next, prev, pins);
   return {
     next,
@@ -165,6 +166,7 @@ export function* rerun(
   base: FogSetup,
   prev: Timeline | null,
   req: RerunRequest,
+  hooks?: StepHooks,
 ): Generator<{ tick: number; frame: Frame }, Timeline> {
   const setup: FogSetup = { ...base, decisions: newDecisionMemo() }; // cleared when pins change
   const { c } = setup;
@@ -201,10 +203,10 @@ export function* rerun(
     if (reach === null && f.progress >= story) reach = t;
   });
 
-  const passes = (t: number, frame: Frame): boolean => {
-    if (reach === null && frame.progress >= story) reach = t;
+  const passes = (t: number, progress: number): boolean => {
+    if (reach === null && progress >= story) reach = t;
     if (t < e) return true;
-    if (frame.progress > story) return false;
+    if (progress > story) return false;
     if (reach !== null && t - reach > pastTicks) return false;
     // a never-watched main storylet in the step from t − 1: the edge is t − 1, so playback at the
     // edge watches it (Tagir, 2026-11-25, docs/questions.md M3-2); an edit's own pin is never cut
@@ -250,6 +252,15 @@ export function* rerun(
       end = { kind: 'fray', tick: w.fray ?? t - 1 };
       break;
     }
+    // the frontier limit is tested on the tick's wave before its step (the frame's progress reads only
+    // the wave): a tick past the edge is never stepped (one pass, 03 §17)
+    if (before && !passes(t, progressOf(c, requirementChances(c, w.lantern.sim, w.fog)))) {
+      edgeWave = before;
+      ahead = w;
+      tested = w;
+      end = { kind: 'limit', tick: before.lantern.sim.tick };
+      break;
+    }
     const pf = before && frames[t - 1];
     const pt = before && trace[t - 1];
     const {
@@ -264,18 +275,17 @@ export function* rerun(
       pins,
       followed,
       watched,
+      hooks,
     );
     stats.ticks += 1;
-    if (!passes(t, frame)) {
-      // the edge is the tick before; at tick 0 the edge stays at 0
-      edgeWave = before ?? w;
-      ahead = before ? w : next;
+    if (!before && !passes(t, frame.progress)) {
+      // the replay's first tick fails only at tick 0 (an edit at 0): the edge stays at 0
+      edgeWave = w;
+      ahead = next;
       tested = w;
-      end = { kind: 'limit', tick: edgeWave.lantern.sim.tick };
-      if (!before) {
-        record(t, w, frame, view, tr, next);
-        yield { tick: t, frame };
-      }
+      end = { kind: 'limit', tick: t };
+      record(t, w, frame, view, tr, next);
+      yield { tick: t, frame };
       break;
     }
     record(t, w, frame, view, tr, next);
@@ -326,8 +336,13 @@ export function* rerun(
 }
 
 /** Runs a re-run to its end, ignoring the stream. */
-export function rerunAll(setup: FogSetup, prev: Timeline | null, req: RerunRequest): Timeline {
-  const it = rerun(setup, prev, req);
+export function rerunAll(
+  setup: FogSetup,
+  prev: Timeline | null,
+  req: RerunRequest,
+  hooks?: StepHooks,
+): Timeline {
+  const it = rerun(setup, prev, req, hooks);
   for (;;) {
     const r = it.next();
     if (r.done) return r.value;
