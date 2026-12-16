@@ -14,8 +14,11 @@ export default defineConfig({
         extends: true,
         test: { name: 'unit', include: ['tests/**/*.test.ts'], exclude: ['tests/budget/**'] },
       },
-      // the timing tests (07 §4), alone so other suites do not share the CPU (npm run bench)
-      { extends: true, test: { name: 'budget', include: ['tests/budget/**/*.test.ts'] } },
+      // the timing tests (07 §4), alone so other suites, and each other, do not share the CPU (npm run bench)
+      {
+        extends: true,
+        test: { name: 'budget', include: ['tests/budget/**/*.test.ts'], fileParallelism: false },
+      },
     ],
   },
 });
