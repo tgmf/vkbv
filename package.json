@@ -21,6 +21,7 @@
     "content:check": "tsx scripts/content.ts",
     "sim": "tsx src/cli/sim.ts",
     "balance": "tsx scripts/balance.ts",
+    "construction": "tsx scripts/construction.ts",
     "calibrate": "tsx scripts/calibrate.ts",
     "vet": "tsx scripts/vet.ts",
     "golden:update": "vitest run --project unit tests/golden --update",

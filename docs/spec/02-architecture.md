@@ -35,6 +35,7 @@ src/
                conditions.ts scores.ts effects.ts cats.ts storylets.ts sifting.ts
                pins.ts step.ts history.ts readers.ts fog.ts fog-quantities.ts
                lantern.ts backward.ts observe.ts frames.ts samples.ts recompute.ts vet.ts
+               fray.ts (fray causes, M8.4) construction.ts (the construction check, M8.4)
                phi-table.ts trace.ts types.ts
   player/      state.ts actions.ts rewards.ts frontier.ts playback.ts (the shuttle's rules) save.ts
                targets.ts (what a held card or power can do, M6) assist.ts (assist mode's rules, M8)
@@ -54,7 +55,7 @@ src/
   telemetry/   events.ts sinks.ts summary.ts
   cli/         sim.ts fog-report.ts calibration.ts balance.ts content-lists.ts parallel.ts files.ts
 scripts/       content.ts validate-content.ts gen-exp-table.ts gen-phi-table.ts balance.ts
-               calibrate.ts vet.ts size.ts fog-bench.ts fog-hash.ts crew-compare.ts
+               calibrate.ts vet.ts size.ts fog-bench.ts fog-hash.ts crew-compare.ts construction.ts
 tests/         *.test.ts, golden/, fixtures/, e2e/, budget/ (timing tests, run alone: `npm run bench`)
 docs/          glossary, spec, milestones, handoff, questions, decisions
 ```
