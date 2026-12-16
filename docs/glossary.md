@@ -74,15 +74,16 @@ One English and one Russian form per name, taken from the character and encyclop
 | Locked thread | A protagonist's thread shown but not yet playable, like Rokko's at the end of the demo. |  |
 | Frontier | How far the story has been played. **Story limit:** the highest story progress ever watched, in any timeline (the chapter plus progress on its anchor's requirement tree). **Time past it:** the most ticks ever played after the story limit was reached; it resets to 0 when the story limit rises. Plus the set of storylets ever watched. | Changed only by playback; re-runs and scrubbing never change it. Measured from the last beat, not the clock: a beat an edit delays is reachable at once, however long it now takes. |
 | Frontier limit | Where a re-run stops: just before the first of a never-watched main storylet becoming perceivable to the followed protagonist, progress passing the story limit, or more ticks past the story limit than were ever played there. Never past the fray or the chapter's end. After an edit it becomes the lantern edge. | Side storylets never stop a re-run; they are shown and pay only in playback. A timeline that never reaches the story limit runs on to the fray or the end. Replaces "scrub limit". |
-| Lantern edge | The end of the followed protagonist's played thread in the current timeline, and the end of the scrubber, always on its right. Live playback extends it; after an edit it moves to the frontier limit. | Nothing is drawn or placed past it. Pins an edit leaves past it: ordinary cards return to the hand; unique cards and powers move to the edge, with a warning before the edit lands. The bar rescales to keep the edge on the right; it grows freely for the first 36 ticks. |
-| Re-run | After an edit, the lantern simulated again from the edit tick to the frontier limit, streamed into the scrubber like a video buffering. | How the player sees an edit's consequences without replaying. Records and pays nothing; playback over its ticks does. Repeat by default holds inside it. |
+| Lantern edge | The end of the followed protagonist's played thread in the current timeline, and the end of the scrubber, always on its right. Live playback extends it; after an edit it moves to the frontier limit. | Nothing is drawn or placed past it. Pins an edit leaves past it stay in the log as pins ahead (2026-12-16). The bar rescales to keep the edge on the right; it grows freely for the first 36 ticks. |
+| Re-run | After an edit, the lantern simulated again from the edit tick to the frontier limit, streamed into the scrubber like a video buffering. | How the player sees an edit's consequences without replaying. Records and pays nothing; playback over its ticks does. Repeat by default holds inside it. One pass: no tick computed twice, nothing past its stop computed. Reads the log, never writes it; never causes another re-run (2026-12-16). |
 | Main storylet, side storylet | A storylet in the anchor's requirement tree; any other authored storylet. | Only new main story stops a re-run. |
 | Requirement tree | The facts that must happen for the anchor to happen, in their dependencies. | Expressible as a pattern (see Story sifting). |
 | Thread | One protagonist's line through the timeline. | Rokko and Litta add threads to the same timeline, not new runs. |
 | Following | Choosing which thread the camera and collapse focus on. |  |
 | Repeat by default | Scrolling back and playing again re-fires every pin, and watched facts hold, so the same day replays unless the player changes something. |  |
 | Seed | The number that fixes all randomness of a world. Carried in the URL. |  |
-| Seed vetting | A seed is offered only if it is solvable with the player's actions and makes enough authored story reachable. Checked by running the chapter's recorded solutions on it (Marti live): it passes if one reaches the anchor and their runs enter enough authored storylets. A failing seed is replaced deterministically by the next candidate. | Decided 2026-11-23. A sufficient check, not a proof: a rejected seed may be solvable otherwise. Seeds are vetted offline; a typed or bookmarked seed is vetted live. Never adjusted again during play; a bookmarked seed always gives the same vetted world. |
+| Seed vetting | Picking seeds rich in authored story for new games, offline. Solvability itself comes from construction (Solvable by construction). | Decided 2026-11-23, revised 2026-12-16: until the content passes the construction check, vetting also runs the recorded solutions and a typed or bookmarked seed is vetted live; after that a typed seed is used as is. A bookmarked seed always gives the same world. |
+| Solvable by construction | The chapter's content guarantees a route to the anchor on every seed: a guaranteed solution using only cards every player surely holds by then, no special, and powers the charge floor pays for. Checked offline over many seeds (`npm run construction`). | Decided 2026-12-16 for the demo. In the full game, seeds are generated backwards from the anchor instead. |
 | Bookmark | A moment saved as a URL: seed + log + playhead + player state (specials used, journal, revealed map, frontier, payouts already paid). |  |
 | Log | Everything the player has put on the timeline (pins, powers). The saved state; everything else is recomputed from seed + log. |  |
 
@@ -205,10 +206,11 @@ Terms borrowed from research on curated emergent narrative (Ryan; Kreminski's Fe
 | Character card | A card whose pin follows its cat, wherever the cat is at that tick. |  |
 | Place card | A card whose pin stays on its spot at its tick. |  |
 | Fizzle | A pin whose target isn't there does nothing, shows why, and fires again whenever the target returns. |  |
-| Withdraw | Taking a pin off the timeline. An ordinary card returns to the hand at no cost. |  |
+| Pin ahead | A pin whose tick lies past the lantern edge after an edit. It stays in the log and waits; live playback or a later re-run applies it when it reaches its tick. Shown as a dimmed stack at the scrubber's right end. | Decided 2026-12-16: no pin is cut, moved or returned by an edit. Not the simulation's `pending` state of a fizzled pin. |
+| Withdraw | Taking a pin off the timeline. Any card, unique ones included, returns to the hand at no cost; a power's cost goes to afterglow. |  |
 | Move | Dragging a pin to another tick. Same as withdraw plus play. |  |
 | Ordinary card | Free to pin, withdraw and move. |  |
-| Unique card | Never returns to the hand once played; its pin stays and fires whenever its target is there. | Mostly protagonist or anchor cards. One-off cards are unique. |
+| Unique card | A card that is never discarded, so never drawn a second time. On the timeline it behaves like any card: it can be withdrawn and moved. | Revised 2026-12-16 (was: never returns to the hand once played). Mostly protagonist or anchor cards. |
 | Special | A once-per-playthrough effect from playing a card on the object it came from (Marti blows Melman's whistle). Recorded outside time; not restored by scrolling. |  |
 | Inspect | Looking closer at an object: tells its story and, the first time, gives a card. | Not a log entry. |
 | Journal | The record of discovered hooks and inspected objects. |  |
@@ -216,7 +218,8 @@ Terms borrowed from research on curated emergent narrative (Ryan; Kreminski's Fe
 | Lure | Projecting a glowing cat into the world: it pulls named and unfiltered cats to follow. | Works better on a primed Marti. |
 | Gaze | A power that collapses what a small circle around a chosen spot holds, for a few ticks. Samples from the current odds; never picks the outcome. Costs charge; its events earn no payouts and count as paid. | Proposed 2026-11-20; in the demo for testing. Not the retired viewport collapse: a paid, deliberate act. |
 | Prime | A condition that makes the lure work better (high question itch, no fresh tea, light pockets). | About two of three needed. |
-| Charge | What powers cost. Paid when a power is placed; never refunded; moving or re-placing pays again. The only cost of experimenting. | A floor when the rain starts guarantees one lure. Knob to test: withdrawing a continuous card claws back the charge it earned. |
+| Charge | What powers cost. Paid when a power is placed; moving or re-placing pays again. Never refunded at once: a withdrawn or moved power's cost goes to afterglow. The only cost of experimenting. | A floor when the rain starts guarantees one lure. Knob to test: withdrawing a continuous card claws back the charge it earned. |
+| Afterglow | Charge burned by withdrawn or moved power pins, returning slowly during playback (a share of it, a few points a tick). Belongs to the player, not to a tick: scrolling back does not undo it. | Decided 2026-12-16. Can only give back what was burned, so placing and withdrawing never makes charge. Knobs: return share, rate. |
 | Payout | Charge earned the first time a kind of event is watched (storylet state, detector type), scaled by pressure. Collapsed storylets and anchor progress pay charge; exploring (map, regions, characters, hooks, secrets) pays cards. | Keyed by kind, not by history, so breaking chains can't farm it. |
 | Pressure | The external pressure the player's cards put on one cat (per hook in the full game). Total pressure, the sum over cats present, scales payouts. Never used for pacing. |  |
 | Revealed map | Places the player has seen, in any timeline. Cards can be played only there. | Knowledge, not observation. |
@@ -253,6 +256,7 @@ Terms borrowed from research on curated emergent narrative (Ryan; Kreminski's Fe
 | Term | Definition | Notes |
 | --- | --- | --- |
 | Fray | The first tick from which the anchor can no longer happen whatever the player does: the chapter's point of no return (`fraysIf`) has passed, or almost surely has. The playhead stops there. | Anchor-level failure. Chapter 1: a couple of hours after the rain stops, Rokko takes the boat out to sea; the player has to get Marti there first. Never computed from the anchor's own probability, which depends on the player's future actions. An unwatched, merely likely point of no return does not end the timeline. |
+| Fray causes | Where a fray points back: for each requirement of the anchor that does not hold, the tick where it came closest, marked on the scrubber with the pins and watched lines near it. | Decided 2026-12-16. Derived from frames; nothing extra is simulated. |
 | Break | A watched, paid event that no longer happens after an edit. | Event-level. Costs only the frontier progress it gave. |
 | Break alert | Warning, shown before an edit lands, that it would break a paid event. Information only, no penalty. |  |
 | Changed, unwatched | A quiet mark on a thread for a watched but unpaid event that shifted after an edit. | No alert. |
@@ -333,7 +337,7 @@ Words that came up and were dropped. Don't use them; use the replacement.
 | Time travel, rewind | Scrolling along time | The Filter is indifferent to time; nothing travels. |
 | Dormant pin | Fizzle | A pin with no target simply does nothing until the target returns. |
 | Staking, gambling a card | (none) | Cards are free; charge is the only cost of experimenting. |
-| Refund of charge | (none) | Charge is never refunded. |
+| Refund of charge | (none), or Afterglow | Charge is never refunded at once; since 2026-12-16 a withdrawn power's cost returns slowly in playback as afterglow. |
 | Fray (for a single event) | Break | Fray is reserved for the anchor. |
 | 64 histories | (none) | Histories retired 2026-11-21. |
 | Once per run | Once per playthrough | "Run" is retired; the build pack's own text already says "once per game". |
@@ -357,3 +361,4 @@ Words that came up and were dropped. Don't use them; use the replacement.
 | History, candidate history | Fog (computed) and lantern (simulated) | Retired 2026-11-21: 128 simulated days cost about 70 s per edit. |
 | Weight, split, merge, importance floor, cap, early cut | (none) | They described histories. |
 | Particles | Forward–backward | Retired 2026-11-21 with histories. |
+| Shake | (none) | Considered 2026-12-16 and dropped for the demo: scrolling back to change a cause is the core loop, and redrawing unwatched odds would teach rerolling instead. |

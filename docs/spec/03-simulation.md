@@ -956,7 +956,9 @@ observation, a watched fact, a Gaze sample, or the anchor treated as already see
    focus layer's samples (§16) are drawn backward from the edge, so they follow the smoothed
    odds; ghosts' opacities stay the filtered odds, so §18's "a pin at t leaves every frame
    before t unchanged" holds.
-4. **Forward again.** The fog is re-advanced from `t` with the new weights.
+4. **Forward again.** The fog goes on from `t` with the new weights. Evidence always
+   arrives at the fog's present tick, so this is the next step of the same pass, never a
+   second pass over ticks already computed (Tagir, 2026-12-16: one pass, §17).
 
 **Anchor treated as already seen.** With `tuning.waves.anchorConditioning` on, a
 projection's case weights are multiplied by P(anchor reached | case) at the chapter's
@@ -1098,6 +1100,23 @@ the anchor was not reached by then. An unwatched fact that is merely likely neve
 the timeline. The timeline ends at the fray: neither playback nor a re-run passes it.
 A projection frays the same way on its own cases (`docs/questions.md` M2-12).
 
+### 16.1 Fray causes
+
+(Tagir, 2026-12-16.) A fray is not a dead end: it is the start of the next attempt, and
+it points back to where to scroll. When a timeline ends at the fray, its result lists
+`frayCauses`, computed from its frames only (nothing new is simulated):
+
+- for each requirement item of the anchor (§12.3) that does not hold at the fray tick,
+  in the order of the requirement tree: the item, and the **latest tick at which its
+  probability was highest** over ticks `0 .. fray` (the frames' requirement
+  probabilities), if that highest probability is above 0; otherwise the item with no
+  tick ("never came close");
+- with each such tick, the pins and watched facts within
+  `tuning.fray.causeWindowTicks` before it (their ids and ticks).
+
+At most `tuning.fray.causeMarks` items with a tick are listed; the UI marks their ticks
+on the timeline (`06` §3). The list is derived and never saved.
+
 **Frames.** For each tick up to the lantern edge the worker aggregates what the renderer and the player layer
 need (`02` §4): per cat, the distinct `(position, activity, interrupt)` with their
 probabilities in ppm (a live cat has one at 1 000 000); per event kind and storylet
@@ -1131,6 +1150,30 @@ the first of:
 - the fray (§16);
 - the chapter's end (§12.1).
 
+**One pass** (Tagir, 2026-12-16). A re-run computes each tick from the checkpoint to
+where it stops exactly once: the lantern's step and the fog's step for that tick, then
+the next tick. Nothing it computes at tick `t` (a placement, evidence, a fizzle, an
+imposed fact, a reopened fact, the frontier limit) makes it compute an earlier tick
+again, and nothing past the tick where it stops is computed at all: no projection (but
+strain, when the debug panel's button asks), no look-ahead to the anchor or the fray (§16 finds the fray as the pass reaches it). Its
+cost is therefore the number of ticks it covers times the cost of one tick, whatever
+the number of earlier edits, pins or watched facts.
+
+**A re-run reads the log and never writes it** (Tagir, 2026-12-16). Its inputs are the
+seed, the pins and the watched facts, the frontier, and a checkpoint; everything it
+returns (frames, the edge, how it ends, reopened facts, breaks, fizzles, which pins it
+reached) is derived. It never adds, removes or moves a pin or a watched fact, and
+nothing it returns is an edit: a re-run never causes another re-run. One player action
+causes at most one re-run (`04` §4). The only changes to the log are the player's
+actions, and the changes an edit itself carries when it is committed (`04` §4: the
+reopened facts it removes).
+
+**Pins ahead of the edge** (Tagir, 2026-12-16). A pin whose tick is after the tick where
+the re-run stops stays in the log as it is. The re-run does not reach it; a later re-run
+or live playback that reaches its tick applies it there like any other pin (§11): it
+fires, or fizzles until its target is there. Pins ahead are reported in the result as
+`ahead` (their ids), so the timeline can show them (`06` §3).
+
 The lantern edge becomes that tick. The re-run **streams**: it sends frames to the UI
 as it advances (`02` §3), so the scrubber fills from `e` like a video buffering. It
 observes nothing, records nothing and pays nothing (§15.2). Frames before `e` are
@@ -1138,11 +1181,13 @@ unchanged, except where the backward pass smooths them (§14).
 
 Live playback at the edge (§15.2) advances the lantern one tick and runs nothing else.
 
-A re-run returns `{ frames, edge, end, reopened, breaks, gazeFacts, samples, stats }` where `edge`
+A re-run returns `{ frames, edge, end, reopened, breaks, ahead, frayCauses, gazeFacts, samples, stats }`
+(`frayCauses`: §16.1, empty unless it ends at the fray) where `edge`
 is the new lantern edge and `end` is `{ kind: 'anchor' | 'fray' | 'chapterEnd' |
 'limit', tick }`: how the lantern ends (`'limit'` when it stopped at the frontier limit;
 its tick is the edge). `stats` holds, per tick, the number of cases, live cats and fog
-states, plus re-run time, strain, `localCauses` and `wouldLink` (§15.3) (debug only).
+states, plus re-run time, strain, `localCauses` and `wouldLink` (§15.3) (debug only), and
+`ticks` (the ticks it computed) and `msPerTick` (`07` §4).
 
 ## 18. What must always hold (tests)
 
@@ -1177,3 +1222,17 @@ states, plus re-run time, strain, `localCauses` and `wouldLink` (§15.3) (debug 
   how often the event happens in the reference simulation, bucket by bucket.
 - With an empty log, for seeds 1 to 50, Marti is in region `flat` at every tick of the
   whole-day run (§13.1), to its end.
+- **The log is the re-run's input only** (§17): the pins and watched facts a re-run's
+  timeline holds deep-equal the request's, before and after it runs.
+- **One pass** (§17): over a re-run, each tick's lantern step, and the fog's step at
+  each step boundary, run exactly once (counted by a test hook passed to `advance`), and
+  nothing after the stop is computed.
+- **Edits do not slow down** (§17): ten successive edits at the same tick with the same
+  span (the edge fixed), each previewed and committed, with watched facts on every tick
+  before it: the tenth re-run's time per tick is within 1.5× of the first's. The same
+  re-run with 0 and with 300 watched facts, and with 0 and 20 pins, stays within 1.5×.
+  In the `budget` project (`07` §4).
+- **Pins ahead:** a pin after the stop is unchanged in the log; live playback that
+  reaches its tick fires it (or fizzles it) exactly as a re-run through that tick does
+  (same state hashes).
+- **Fray causes** are a pure function of the frames: the same frames give the same list.

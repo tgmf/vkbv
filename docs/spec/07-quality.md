@@ -10,6 +10,7 @@
 | Calibration | script | shown probabilities against outcomes (§3) | `npm run calibrate` (full), `npm run calibrate -- --quick` (small; in `npm run check` since M4, where it passed: `docs/questions.md` M2-23) |
 | Budget | Vitest | the re-run budget (§4), `tests/budget/` | `npm run bench`, run alone at the end of `npm run check` |
 | Balance | script | the B-properties of `05` §5.2, measured and printed, not enforced (Tagir, M4) | `npm run balance` |
+| Construction | script | the guaranteed route solves the chapter on every seed (`04` §2) | `npm run construction`; its quick run joins `npm run check` once Tagir confirms the content passes |
 | Browser | Playwright | the app loads, a scripted first playthrough reaches the anchor, no console errors | `npm run e2e` |
 
 Rules:
@@ -108,6 +109,9 @@ pass.
 | --- | --- | --- |
 | Re-run after an edit at 08:00 with the lantern edge at 12:00 (Marti live, the other cats in the fog, 240 ticks), in a worker | first streamed frames within `budgets.recomputeMs` (100 ms), median, on a developer laptop; then at least `budgets.rerunTps` (120) ticks per second; the test fails above 3× the time or below a third of the rate | Vitest (Node, same code as the worker: `tests/budget/rerun.test.ts`, `npm run bench`) and the debug panel |
 | Observe one tick in playback (at the lantern edge: advance the lantern and fog one tick) | ≤ `budgets.observeMs` (5 ms) median; the test fails above 3× | Vitest (`tests/budget/observe.test.ts`, `npm run bench`) |
+| **The loop does not slow down** (Tagir, 2026-12-16; `03` §17, §18) | ten successive edits at one tick, each previewed and committed, the edge fixed: the tenth re-run's ms per tick within 1.5× of the first's; the same re-run with 0 and 300 watched facts, and with 0 and 20 pins, within 1.5×; observe at the edge, median and 90th percentile, at ticks 100–199 and 600–699 within 1.5× | Vitest (`tests/budget/loop.test.ts`, `npm run bench`) |
+| **One edit, one re-run** (`04` §4) | the controller sends exactly one `recompute` per edit and none on commit, on a cut pin, on a reopened fact or on a reply | Vitest on the controller with a fake bridge (`tests/ui/one-rerun.test.ts`) and a Playwright check that counts `recompute` messages over a scripted session of ten edits |
+| Main thread while a re-run streams | applying one streamed patch costs at most `budgets.patchMs` (4 ms), and does not grow with the edge (the tenth edit's within 1.5× of the first's) | Playwright (`tests/e2e/loop.spec.ts`), numbers in the handoff |
 | Frame time while scrubbing, all 12 cats with ghosts | 60 fps on a mid-range laptop; no long task over 50 ms | Playwright (`tests/e2e/frame-time.spec.ts`, on the GPU when there is one; it records the renderer, and checks 60 fps only on a hardware renderer: CI has none, so there it records the numbers), noted in the handoff from a local run |
 | JavaScript, graybox build | ≤ 400 kB gzipped (three.js included) | build script prints sizes; CI fails above |
 | `dist/` as a zip (the itch.io upload) | < 5 MB | `scripts/size.ts` in `npm run build` (M8); CI fails above |
@@ -157,13 +161,13 @@ cookies.
 | `break_alert` | count, confirmed |
 | `reopened` | count paid, count unpaid |
 | `scroll_back` | fromTick, toTick (a move back of 30 ticks or more) |
-| `fray_seen` | tick |
+| `fray_seen` | tick, causes (how many with a tick, how many never close) |
 | `hint_shown` | id |
 | `story_watched` | state (`storylet.state`), tick: the first time in a session each storylet state is watched (Tagir, M8-1) |
-| `recompute` | ms, ticks re-run, cases, live cats (every 10th, and every one over budget) |
-| `anchor_reached` | realSeconds, pins, withdrawals, scrollBacks, powers, gazes |
+| `recompute` | ms, ticks re-run, ms per tick, cases, live cats, requests the action sent (every 10th, every one over budget, and every one whose action sent more than one) |
+| `anchor_reached` | realSeconds, pins, withdrawals, scrollBacks, powers, gazes, uniquesHeldUnplayed, chargeLeft, afterglowReturned, ticksWaitingForCharge (playback ticks with afterglow above 0 and charge below the cheapest power) |
 | `cta_click` | which |
-| `session_end` | realSeconds, frontier.story, lanternEdge, anchorWatched |
+| `session_end` | realSeconds, frontier.story, lanternEdge, anchorWatched, pinsAhead, uniquesHeldUnplayed, chargeLeft, afterglow |
 
 Sinks: a buffer (always; kept in localStorage across page loads, one session id per load, so a
 reload during a playtest loses nothing; shown in the debug panel; JSON export; a clear button; Tagir,

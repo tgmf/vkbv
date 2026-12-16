@@ -47,10 +47,22 @@
   },
   "charge": {
     "floorOn": true,
-    "multCapPm": 3000
+    "multCapPm": 3000,
+    "afterglowReturnPerMille": 800,
+    "afterglowPerTick": 2
   },
   "frontier": {
     "countAtPpm": 500000
+  },
+  "construction": {
+    "guaranteed": ["road_tea", "road_box", "road_both"],
+    "seeds": 50,
+    "quickSeeds": 3,
+    "minReachPerMille": 1000
+  },
+  "fray": {
+    "causeMarks": 3,
+    "causeWindowTicks": 30
   },
   "vetting": {
     "solutions": ["road_tea", "road_box", "road_both"],
@@ -100,7 +112,8 @@
   "budgets": {
     "recomputeMs": 100,
     "rerunTps": 120,
-    "observeMs": 5
+    "observeMs": 5,
+    "patchMs": 4
   },
   "calibration": {
     "seeds": 400,

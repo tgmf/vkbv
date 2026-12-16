@@ -901,4 +901,75 @@ before release.
 Chosen for now: (a), with (c) recommended before release.
 Answer:
 
+## Q-1216-1 — Where a re-run's time goes, and the wave or the simulation            (status: open, for Tagir)
+Where: `03` §13–§17; `07` §4; `src/sim/fog.ts`; M8.5 (the simulated-only world, M2-22)
+Question: re-runs take seconds and felt slower with every edit. Measured by Claude on 2026-12-16 with the
+M8 code (branch `m8-playtest-build`, Node 22 on a 2.1 GHz cloud Xeon, roughly a third of the i9's speed;
+scripts through `createHost`, as the budget tests do):
+- A re-run costs a fixed time per tick: about 23 ms per tick here (M8's i9: about 8–10 ms, 96–116
+  ticks/s). 67% of it is the fog's step (`fogStep` → `caseStep`, `catStep`, `finishStep`, `decideMass`).
+  With 2 cases and about 360 fog states, the fog is the cost, not the number of cases.
+- It is **not** quadratic in the worker: six edits in a row at 08:00–11:20 with the edge fixed at 300
+  took 5.0, 4.7, 3.8, 3.0, 3.1 and 2.4 s (later edits re-run fewer ticks); 301 watched facts and 6 pins
+  change nothing. Live playback at the edge: the median observe stays 3.4–5.1 ms from tick 0 to 700, with a
+  spike of 60–170 ms every 5 ticks (each fog step); it does not grow with the edge.
+- So "each rewrite slower" did not reproduce headlessly. Left to check in the browser (M8.4): the
+  controller's second `recompute` after a commit when the new edge moves pins (`src/ui/game.ts`,
+  `land()`), the main thread's work per streamed patch, and edits whose re-run is longer because the
+  frontier has grown.
+- For comparison, one whole-day **simulated** history with all 12 cats live (`runHistory`, M1's engine)
+  takes 215 ms here: 0.19 ms per tick, about 120× cheaper per tick than the wave.
+Options seen: (a) keep the wave and make the fog step cheaper (new maths; Tagir's plan of 2026-11-25:
+optimise after seeing Chapter 1); (b) the simulated-only world (M2-22, M8.5) as the default: every cat
+live, re-runs in tens of milliseconds, no ghosts; (c) a hybrid: the lantern exactly as now, the unwatched
+odds from a few sampled simulated days refined in the background (8, then 32, ...), ghosts as samples.
+Chosen for now: nothing changes in `03`; M8.4 adds the measurements (`07` §4) and the Perf tab, and
+M8.5 builds (b) as a switch, so the playtests can compare.
+Answer:
+
+## Q-1216-2 — The log, one pass, one re-run            (status: answered, spec updated)
+Where: `03` §14, §17, §18; `04` §4; `CLAUDE.md`
+Answer: Tagir, 2026-12-16. The changes that follow an edit must never be taken for new edits. Only the
+player's actions write the log; a re-run reads it and never writes it; nothing a re-run returns starts
+another re-run; one edit sends one `recompute`, and committing sends none. A re-run is one pass: each
+tick once, nothing past its stop (no look-ahead to the anchor or the fray: whether the anchor is still
+reachable depends on everything the player might do, so it is never computed, as M2-16 already said).
+Tests in `03` §18, `04` §10 and `07` §4; built in M8.4.
+
+## Q-1216-3 — Solvable by construction; live vetting; the full game            (status: answered, spec updated; content to write)
+Where: `04` §2; `05` §5.2; `tuning.construction`
+Answer: Tagir, 2026-12-16. Proving a seed solvable is a search over everything the player might do, so
+it is never computed. For the demo the content guarantees it: a guaranteed solution (cards every player
+surely holds, no special, powers the charge floor pays for) must solve the chapter on every seed, checked
+offline (`npm run construction`). Live vetting of typed and bookmarked seeds goes once the content passes
+(a typed seed is then used as is: no wait; a replayable bookmark is nice to have, never at the cost of
+speed or solvability). For the full game, seeds are generated backwards from the anchor (the lightning
+image: two leaders meeting). Not built in the demo. No untouched timeline needs to reach the anchor: a
+seed may do anything on its own.
+Content to write (Tagir): the current solutions all use `irresistible_junk`'s special and `empty_teapot`,
+which some seeds never give (M3-4), so they fail the static rules. A guaranteed solution is needed before
+the check can join `npm run check`.
+
+## Q-1216-4 — Cards, charge and dead ends            (status: answered, spec updated; knobs to test)
+Where: `04` §1, §3, §4, §7, §10; `06` §3, §5, §6; `tuning.charge`
+Answer: Tagir, 2026-12-16.
+1. Unique cards are withdrawn and moved like any other card, by hand or when scrolling back; they are
+   unique only in never being discarded, so never drawn a second time.
+2. Charge is never refunded at once. A withdrawn or moved power's cost goes to afterglow, which returns
+   into charge during playback (`charge.afterglowPerTick`, a share `charge.afterglowReturnPerMille`).
+   Starting values 2 per tick and 800‰, unchecked. Afterglow is the player's, not a tick's.
+3. Pins an edit leaves past the new edge stay in the log as pins ahead and wait for playback (replaces
+   M2-3): a chapter can hold dozens of pins, most still valid after an edit before them.
+4. No shake: scrolling back to change a cause is the core loop. A restart from a checkpoint is not built;
+   with nothing lost for good, nothing calls for it. If playtests show dead ends or hoarding, raise it
+   again. Telemetry (`07` §6) records unique cards never played, charge left, afterglow returned and
+   playback ticks spent waiting for charge.
+
+## Q-1216-5 — A fray points back            (status: answered, spec updated)
+Where: `03` §16.1; `06` §3; `tuning.fray`
+Answer: proposed by Claude in the 2026-12-16 discussion; Tagir asked for "the changes discussed". A fray is the start of the next attempt: its
+result lists, for each anchor requirement that does not hold, the tick where it came closest, with the
+pins and watched lines near it, and the timeline marks those ticks. Derived from frames; nothing extra is
+simulated.
+
 <!-- Gate notes and answers go above this line. -->

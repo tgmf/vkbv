@@ -188,7 +188,15 @@ check`:
 
 - **Solvable.** On every vetted seed a recorded solution reaches the anchor as played (vetting runs at the
   game's own knobs, `04` §2). Checked on the golden playbacks' requested seeds 1 to 3
-  (`tests/golden/playback.s*.test.ts`, 
+  (`tests/golden/playback.s*.test.ts`).
+- **Solvable by construction** (Tagir, 2026-12-16; `04` §2). The guaranteed solutions
+  (`tuning.construction.guaranteed`) solve the chapter on every seed 1 to 50:
+  `npm run construction`. Measured and reported first; it joins `npm run check` once Tagir
+  confirms the content passes. Expected on today's content: `road_tea`, `road_box` and
+  `road_both` use the special of `irresistible_junk` and the card `empty_teapot`, which
+  some seeds never give (`docs/questions.md` M3-4), so they fail the static rules until
+  Tagir writes a guaranteed solution (`docs/questions.md` Q-1216-3).
+
 ### 5.3 Golden playbacks
 
 For each pin set and seeds 1, 2, 3: a **headless playback** from tick 0 to the end,

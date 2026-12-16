@@ -9,7 +9,7 @@ results through the bridge, and turns what is watched into rewards.
 
 ```ts
 interface PlayerState {
-  v: 2;
+  v: 3;                                 // 3 since 2026-12-16 (afterglow)
   seedRequested: number;
   seed: number;                          // after seed vetting (§2)
   pins: Pin[];                           // the log, sorted by (tick, seq)  (03 §11)
@@ -19,6 +19,7 @@ interface PlayerState {
   reshuffles: number;
   specialsUsed: CardId[];                // once per playthrough
   charge: number;
+  afterglow: number;                     // charge burned by withdrawn power pins, returning in playback (§3.2, §7)
   paid: string[];                        // payout keys already paid (§7), sorted
   watched: WatchedFact[];                // sorted by (tick, cat)       (03 §15.2)
   followed: CatId[];                     // ['marti'] in the demo
@@ -42,18 +43,53 @@ re-run result held by the UI (frames, edge, end, gazeFacts). Actions never mutat
 input. An action that changes `pins` returns the new pins; the UI then asks the worker
 for a recompute (§4).
 
-A new game: all cards `unfound`, `charge = economy.charge.start`, `revealed` = every
+A new game: all cards `unfound`, `charge = economy.charge.start`, `afterglow = 0`, `revealed` = every
 node of a region with `revealedAtStart: true`, `followed = ['marti']`, `playhead = 0`,
 `frontier = { story: 0, pastTicks: 0, storylets: [] }` (so the lantern edge is 0),
 everything else empty. The requested seed comes from the UI (`?seed=` or random);
 `src/player` never generates one.
 
-## 2. Seed vetting
+## 2. Solvable by construction, and seed vetting
 
-Every seed the game offers must be **solvable** with the player's actions and must make
-enough of the chapter's **authored story** reachable (Tagir, 2026-11-23,
-`docs/questions.md` M2-17). Solvability cannot be computed for every seed, so vetting
-uses a sufficient check: the chapter's **recorded solutions**, pin sets that solve it
+(Tagir, 2026-12-16, `docs/questions.md` Q-1216-3.) Every seed the game offers must be
+**solvable** with the player's actions. Whether a seed is solvable cannot be computed: it
+depends on everything the player might do. In the demo it is made true **by
+construction**, in the content, and checked offline.
+
+**The guaranteed route.** The chapter names, in `tuning.construction.guaranteed`, the
+recorded solutions (pin sets of `05` §5.1) that must solve it on **every** seed. A
+guaranteed solution may use only:
+
+- cards every player is certain to hold by the pin's tick: a card whose `source` object
+  stands in a region with `revealedAtStart` (inspecting it grants the card), or a card
+  given by a hook of the followed protagonist that the solution's own whole-day run
+  voices before the pin's tick;
+- powers whose total cost, for the pins at or after the rain starts, is at most
+  `economy.charge.floorAtRainStart` (the charge floor guarantees it), and no power
+  before the rain;
+- no special (specials are once per playthrough, §3.1; a player may have used it).
+
+**The construction check** (`npm run construction`, offline): for each guaranteed
+solution, the static rules above, then the whole-day run (`03` §13.1) with its pins on
+seeds 1 to `tuning.construction.seeds` at the game's own fog knobs. It passes when every
+run reaches the anchor (the lantern holds the anchor fact) on at least
+`tuning.construction.minReachPerMille` of the seeds. It prints, per solution, the static
+rule that fails, if any, the seeds that fail and the requirement item each stopped at
+(`03` §16.1). Content that fails it is reported to Tagir with those numbers; never edit
+content to pass it. Its quick run (`tuning.construction.quickSeeds`) joins
+`npm run check` once Tagir has confirmed the content passes.
+
+**Live vetting goes, once the content passes** (Tagir confirms in `docs/questions.md`
+Q-1216-3). From then on a seed the player types (`?seed=`) or a bookmark is used **as
+is**: no `vet` message, no loading wait; by construction it is solvable. A new game still
+draws its seed from the offline list below, which keeps seeds rich in authored story.
+Until then, everything below stays as M4 and M7 built it.
+
+**Seed vetting (offline list, and live until the content passes).**
+
+The offered seed must also make enough of the chapter's **authored story** reachable
+(Tagir, 2026-11-23, `docs/questions.md` M2-17). Vetting uses a sufficient check: the
+chapter's **recorded solutions**, pin sets that solve it
 in the intended ways. Marti's choices are keyed by seed and tick, not by the log, so a
 seed's whole-day run under a solution is exactly what a player playing those pins gets.
 
@@ -96,6 +132,9 @@ from the offline list; "New game" in the settings draws a new one.
 The result is stored as `seed` and never changed during play. A bookmarked seed is
 always the vetted one, so it always gives the same world.
 
+**Beyond the demo** (not built): in the full game, seeds are generated backwards from the
+anchor, like lightning meeting from both ends (`docs/questions.md` Q-1216-3).
+
 ## 3. Pins: playing, withdrawing, moving
 
 ### 3.1 Playing a card
@@ -126,8 +165,10 @@ What happens to the card depends on `tuning.player.playedCardRule`:
 | `spent` | zone `spent` | pin removed, card stays spent |
 | `discard` | zone `discard` | pin removed, card stays in discard; draws in §3.4 |
 
-A **unique** card (`unique: true`) goes to `spent` under every rule, and its pin
-cannot be withdrawn or moved: it stays and fires whenever its target is there.
+A **unique** card (`unique: true`) is played, withdrawn and moved like any other card
+(Tagir, 2026-12-16): it behaves as under rule `pinned` whatever the rule (zone `pinned`
+when played, back to `hand` when withdrawn), and it never goes to `spent`, `discard` or
+the draw pile, so it is never drawn a second time.
 
 ### 3.2 Powers
 
@@ -136,15 +177,21 @@ cannot be withdrawn or moved: it stays and fires whenever its target is there.
 `availableWhen` (if any) holds in the lantern at the playhead. Chapter 1's lure is
 available only once the rain has started: Marti leaves only after the rain starts
 (Tagir, 2026-11-23). Subtract the
-cost and add a power pin at the playhead. Charge is **never refunded**: withdrawing a
-power pin returns nothing, and moving it (`movePin`) costs the full cost again and is
-refused when charge is short. A power pin that fizzles keeps what was paid.
+cost and add a power pin at the playhead. Charge is **never refunded at once**: moving a
+power pin (`movePin`) costs the full cost again and is refused when charge is short, and
+a power pin that fizzles keeps what was paid.
+
+**Afterglow** (Tagir, 2026-12-16). Withdrawing a power pin, or moving one, adds
+`mulPm(cost, tuning.charge.afterglowReturnPerMille)` to `afterglow`: the charge it burned,
+which comes back slowly during playback (§7), never at once. Afterglow is a pool: it can
+only return what was burned, so withdrawing and placing again never makes charge.
 
 ### 3.3 Withdrawing and moving
 
-`withdraw(pinId)` removes a pin (refused for unique cards). `movePin(pinId, tick)`
-changes its tick, keeps its `seq`, re-sorts (refused for unique cards; within
-`0..lanternEdge`). For cards, moving is free; for powers it pays again.
+`withdraw(pinId)` removes a pin, any pin, unique cards' included, and pins ahead of the
+edge (§4). `movePin(pinId, tick)` changes its tick, keeps its `seq`, re-sorts (within
+`0..lanternEdge`). For cards, moving is free; for powers it pays again and the old cost
+goes to `afterglow` (§3.2).
 
 ### 3.4 Draws (rule `discard` only)
 
@@ -156,8 +203,11 @@ a hook discovered). Under the other rules nothing is drawn.
 
 ## 4. Edits, break alerts and reopened facts
 
-Every action that changes `pins` is an **edit**. The UI sends the new pins with the
-current watched facts and `frontier` to the worker as a **preview**: a re-run (`03`
+Every action that changes `pins` is an **edit**, and only the player's actions are
+edits. **One edit, one re-run** (Tagir, 2026-12-16): an edit sends exactly one
+`recompute`, and nothing a re-run returns (reopened facts, a new edge, pins ahead,
+fizzles) starts another; committing an edit never re-runs (`03` §17). The UI sends the
+new pins with the current watched facts and `frontier` to the worker as a **preview**: a re-run (`03`
 §17), streamed into the scrubber as it goes. Its result says which watched facts would
 reopen (`03` §15.5) and where the new lantern edge is.
 
@@ -173,15 +223,13 @@ reopen (`03` §15.5) and where the new lantern edge is.
   **unpaid** facts are added to `marks.changedUnwatched` (a quiet mark, no alert).
 - Payouts already paid stay paid (they are keyed by kind, `§7`). The frontier never
   decreases, and a re-run never changes it.
-- **Pins past the new lantern edge.** On commit, every pin whose tick is after the new
-  edge leaves that stretch: an ordinary card's pin is removed and the card returns to
-  `hand` (under every played-card rule); a unique card's pin moves to the edge tick,
-  keeping its `seq`; a power pin moves to the edge tick at no cost (`docs/questions.md`
-  M2-3). Then `playhead = min(playhead, edge)`.
-- **Warning for moved pins.** If the preview's edge would move any unique or power pin
-  (its tick is after the new edge), the break alert shows before the edit lands even when
-  no paid fact reopens. It lists each such pin and where it would move, with the same
-  Confirm and Cancel (`06` §6). Ordinary cards returning to the hand need no warning.
+- **Pins ahead of the new lantern edge** (Tagir, 2026-12-16; replaces `docs/questions.md`
+  M2-3). An edit never touches the other pins: a pin whose tick is after the new edge
+  stays in the log at its tick, its card where playing it put it and its charge paid. It waits:
+  live playback, or a later re-run, applies it when it reaches its tick (`03` §17), so a
+  player never has to place dozens of pins again after an edit. The player can withdraw
+  it, or move it to a tick at or before the edge, like any pin. No alert, no warning.
+  Then `playhead = min(playhead, edge)`.
 
 ## 5. Following
 
@@ -275,6 +323,13 @@ gain   = mulPm(base, mult)
 charge = min(economy.charge.cap, charge + gain)
 ```
 
+**Afterglow returning:** for each tick the playhead advances in **playback** (behind the
+edge or at it, `observe` called or not), the UI calls `playbackTick(player)`:
+`d = min(tuning.charge.afterglowPerTick, afterglow, economy.charge.cap − charge)`;
+`charge += d; afterglow −= d`. Scrubbing, the shuttle backward or fast forward, re-runs
+and previews return nothing. Afterglow belongs to the player, not to a tick: scrolling
+back does not undo it.
+
 **Charge floor:** when `rain` is first watched and `tuning.charge.floorOn` is true,
 `charge = max(charge, economy.charge.floorAtRainStart)`, so one lure is always
 affordable. With `economy.charge.variantRainStartPays` true, the floor is off and the
@@ -306,7 +361,9 @@ returns null), `load(storage)`, `store(storage, …)` with a storage object pass
 tests can use a fake. Key `acfw.ch1.v2`. The UI saves after every action, when playback
 pauses, every `flow.saveEveryMs` (5 seconds) of playback, and when the page is left. Wave results are never saved; they are recomputed from `seed`,
 `pins` and `watched`. A null load starts a new game with a one-line notice. Players
-editing their save by hand is allowed: validate the shape, no checksums.
+editing their save by hand is allowed: validate the shape, no checksums. A `v: 2` save
+loads as `v: 3` with `afterglow = 0` (its unique cards in `spent` move to `pinned` when
+their pin is in the log, otherwise to `hand`).
 
 The **bookmark** (M10) is the same serialised player state (without settings) in the
 URL fragment: seed, log, playhead, watched facts, specials used, journal, revealed
@@ -318,8 +375,18 @@ map, frontier, payouts already paid.
 - Every refusal reason of every action has a test.
 - A payout key pays at most once per playthrough, whatever is scrolled, edited or
   re-watched.
-- Charge only goes down when a power is placed or moved; it never goes up from a
-  withdrawal.
+- Charge only goes down when a power is placed or moved; a withdrawal never raises it.
+  It goes up only from payouts, the charge floor and afterglow in playback.
+- Afterglow: over any sequence of actions, the charge it returns is at most the sum of
+  `mulPm(cost, afterglowReturnPerMille)` over the power pins withdrawn or moved; place
+  and withdraw in a loop never ends with more charge than it started with; scrubbing
+  returns nothing.
+- A unique card can be played, withdrawn, played again and moved; it is never in
+  `spent`, `discard` or `drawPile` under any played-card rule.
+- One edit sends one `recompute`; committing sends none; no reply of the worker sends one
+  (a test on the controller's requests, `07` §1).
+- An edit leaves every other pin in the log unchanged, pins ahead of the new edge
+  included.
 - Scrubbing and re-runs never change `charge`, `paid`, `watched`, `revealed`, `journal`
   or `frontier`.
 - `frontier.story` never decreases; `frontier.storylets` only grows.

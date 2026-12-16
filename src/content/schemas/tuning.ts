@@ -78,9 +78,33 @@ export const TuningSchema = z.strictObject({
   charge: z.strictObject({
     floorOn: bool('Apply the charge floor at rain start (economy.json)'),
     multCapPm: int('Cap on the pressure multiplier for payouts, per mille').min(1000),
+    afterglowReturnPerMille: int(
+      'Afterglow: the share of a withdrawn or moved power pin\'s cost that returns in playback, per mille (04 §3.2)',
+    )
+      .min(0)
+      .max(1000),
+    afterglowPerTick: int('Afterglow: charge returned per playback tick, at most (04 §7)').min(0),
   }),
   frontier: z.strictObject({
     countAtPpm: ppm('A requirement counts toward frontier progress at this probability'),
+  }),
+  construction: z.strictObject({
+    guaranteed: z
+      .array(z.string())
+      .describe('The guaranteed solutions: pin sets of 05 §5.1 that must solve every seed (04 §2)'),
+    seeds: int('npm run construction runs seeds 1 to this many (04 §2)').min(1),
+    quickSeeds: int('Seeds in the quick construction check (04 §2)').min(1),
+    minReachPerMille: int(
+      'A guaranteed solution passes when it reaches the anchor on at least this share of the seeds, per mille (04 §2)',
+    )
+      .min(0)
+      .max(1000),
+  }),
+  fray: z.strictObject({
+    causeMarks: int('Most fray causes with a tick marked on the timeline (03 §16.1)').min(0),
+    causeWindowTicks: int(
+      'A fray cause lists the pins and watched facts this many ticks before its tick (03 §16.1)',
+    ).min(0),
   }),
   vetting: z.strictObject({
     solutions: z
@@ -165,6 +189,9 @@ export const TuningSchema = z.strictObject({
     ),
     rerunTps: int('Ticks per second a re-run streams at, at least (07 §4)').min(1),
     observeMs: int('Median time of one observe at the lantern edge, in playback (07 §4)').min(1),
+    patchMs: int(
+      'Most main-thread time applying one streamed re-run patch, in ms (07 §4)',
+    ).min(1),
   }),
   calibration: z.strictObject({
     seeds: int('Seeds in the full calibration run (07 §3)').min(1),
