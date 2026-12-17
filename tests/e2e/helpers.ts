@@ -145,10 +145,33 @@ export async function pointOf(target: Locator): Promise<[number, number]> {
   return [x, y];
 }
 
-/** Clicks a target in the scene where it was drawn. */
-export async function clickTarget(page: Page, testId: string): Promise<void> {
+/** A target's screen point, clear of the controls that float over the world (M8.7): when the hand,
+ *  the timeline, a pill or the drawer covers it, the map is dragged so the point comes to the
+ *  middle of the free area (a drag is never a click, `CLICK_PX`). */
+export async function reveal(page: Page, testId: string): Promise<[number, number]> {
   await page.waitForTimeout(250); // positions refresh five times a second
   const [x, y] = await pointOf(page.getByTestId(testId));
+  const free = await page.evaluate<[number, number] | null>(`(() => {
+    const e = document.elementFromPoint(${x}, ${y});
+    if (e && !e.closest('.bottom, .pill, .drawer, .inspect, .confirm-step, .notices')) return null;
+    const top = Math.max(...[...document.querySelectorAll('.pill')].map((p) => p.getBoundingClientRect().bottom));
+    const bottom = document.querySelector('.bottom').getBoundingClientRect().top;
+    const right = document.querySelector('.drawer')?.getBoundingClientRect().left ?? innerWidth;
+    return [right / 2, (top + bottom) / 2];
+  })()`);
+  if (!free) return [x, y];
+  const [cx, cy] = free;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + (cx - x), cy + (cy - y), { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(250);
+  return pointOf(page.getByTestId(testId));
+}
+
+/** Clicks a target in the scene where it was drawn. */
+export async function clickTarget(page: Page, testId: string): Promise<void> {
+  const [x, y] = await reveal(page, testId);
   await page.mouse.click(x, y);
 }
 

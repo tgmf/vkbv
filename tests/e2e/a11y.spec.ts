@@ -103,7 +103,15 @@ test('controls are named and reachable by keyboard; text size and contrast hold'
     );
     if (id) visited.add(id);
   }
-  for (const id of ['play', 'power-lure', 'power-gaze', 'settings-open', 'locale-en'])
+  for (const id of [
+    'play',
+    'power-lure',
+    'power-gaze',
+    'settings-open',
+    'locale-en',
+    'follow',
+    'journal-open',
+  ])
     expect([...visited], id).toContain(id);
   // a card held by its number, pinned by Tab and Enter, withdrawn by Delete; Escape puts a card down
   await page.getByTestId('object-melmans_whistle').focus();

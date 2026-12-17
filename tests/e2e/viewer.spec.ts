@@ -7,6 +7,7 @@ import { readChapterDir, readJson } from '../../src/cli/files';
 import { loadChapter, loadTuning, parsePinSets } from '../../src/content/load';
 import { fogSetup } from '../../src/sim/fog';
 import { extendEdge, rerunAll } from '../../src/sim/recompute';
+import { openGame } from './helpers';
 
 const SEED = 49598663;
 const data = join(import.meta.dirname, '..', '..', 'src', 'content', 'data');
@@ -358,27 +359,50 @@ test.describe('the viewer (M5)', () => {
     expect(errors).toEqual([]);
   });
 
+  // M8.7: the world fills the window and the controls float over it; the timeline stays full width,
+  // at least 120 px tall, with nothing over it; the page never scrolls. At both sizes and every text size.
   for (const [width, height] of [
     [1280, 720],
     [1024, 640],
-  ] as const) {
-    test(`the layout holds at ${width}×${height}`, async ({ page }) => {
-      const errors = watchConsole(page);
-      await page.setViewportSize({ width, height });
-      await open(page);
-      await playTo(page, 20);
-      const timeline = await page.getByTestId('timeline').boundingBox();
-      const world = await page.getByTestId('world').boundingBox();
-      const side = await page.getByTestId('side').boundingBox();
-      if (!timeline || !world || !side) throw new Error('missing layout area');
-      expect(timeline.height).toBeGreaterThanOrEqual(120);
-      expect(timeline.width).toBeGreaterThanOrEqual(width - 1);
-      expect(timeline.y + timeline.height).toBeLessThanOrEqual(height + 1);
-      expect(world.width).toBeGreaterThan(width / 2);
-      expect(world.height).toBeGreaterThan(height / 3);
-      expect(side.x).toBeGreaterThanOrEqual(world.x + world.width - 1);
-      await page.screenshot({ path: `test-results/viewer-layout-${width}x${height}.png` });
-      expect(errors).toEqual([]);
-    });
-  }
+  ] as const)
+    for (const size of [100, 125, 150] as const)
+      test(`the layout holds at ${width}×${height}, ${size}% text`, async ({ page }) => {
+        const errors = watchConsole(page);
+        await openGame(page);
+        await page.setViewportSize({ width, height });
+        if (size !== 100) {
+          await page.getByTestId('settings-open').click();
+          await page.getByTestId(`text-${size}`).click();
+          await page.getByTestId('settings-close').click();
+        }
+        await playTo(page, 20);
+        const timeline = await page.getByTestId('timeline').boundingBox();
+        const world = await page.getByTestId('world').boundingBox();
+        if (!timeline || !world) throw new Error('missing layout area');
+        expect(timeline.height).toBeGreaterThanOrEqual(120);
+        expect(timeline.width).toBeGreaterThanOrEqual(width - 1);
+        expect(timeline.y + timeline.height).toBeLessThanOrEqual(height + 1);
+        expect([world.x, world.y, world.width, world.height]).toEqual([0, 0, width, height]);
+        // nothing covers the timeline: what is on top across it is the timeline itself
+        const covered = await page.evaluate<number>(`(() => {
+          const t = document.querySelector('[data-testid="timeline"]').getBoundingClientRect();
+          let n = 0;
+          for (let i = 0; i <= 20; i++)
+            for (const y of [t.top + 2, t.top + t.height / 2, t.bottom - 2]) {
+              const el = document.elementFromPoint(t.left + 1 + (i * (t.width - 2)) / 20, y);
+              if (!el || !el.closest('[data-testid="timeline"]')) n++;
+            }
+          return n;
+        })()`);
+        expect(covered).toBe(0);
+        // the page never scrolls
+        const scroll = await page.evaluate<number[]>(
+          `[document.scrollingElement.scrollWidth - innerWidth, document.scrollingElement.scrollHeight - innerHeight]`,
+        );
+        expect(scroll).toEqual([0, 0]);
+        await page.screenshot({
+          path: `test-results/viewer-layout-${width}x${height}-${size}.png`,
+        });
+        expect(errors).toEqual([]);
+      });
 });

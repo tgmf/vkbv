@@ -20,6 +20,7 @@ import {
   playhead,
   playTo,
   playToEnd,
+  reveal,
   settled,
   tickXY,
   watchConsole,
@@ -167,11 +168,7 @@ test.describe.serial('interaction (M6), one day on seed 4', () => {
     await goTo(page, 560);
     // tea_break is pinned; something_shiny can go on the roadworks too
     await page.getByTestId('card-something_shiny').click();
-    await page.waitForTimeout(250);
-    const [x, y] = [
-      Number(await page.getByTestId('place-town.roadworks').getAttribute('data-x')),
-      Number(await page.getByTestId('place-town.roadworks').getAttribute('data-y')),
-    ];
+    const [x, y] = await reveal(page, 'place-town.roadworks');
     await page.mouse.move(x, y);
     const strip = page.getByTestId('presence');
     await expect(strip).toHaveCount(1);

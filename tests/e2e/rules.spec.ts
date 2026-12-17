@@ -123,12 +123,14 @@ test('a withdrawn lure’s cost returns over playback as afterglow, never from s
   // the cost is not refunded: 800‰ of it is afterglow (charge.afterglowReturnPerMille)
   expect(await charge(page)).toBe(start - 100);
   expect(await afterglow(page)).toBe(80);
-  // the debug panel sits over the charge meter: hidden for the pictures
-  await page.addStyleTag({ content: '[data-testid="debug"] { display: none; }' });
+  // the debug tabs' drawer: hidden for the pictures
+  await page.addStyleTag({ content: '[data-testid="drawer"] { display: none; }' });
   if (await page.getByTestId('hint-dismiss').isVisible())
     await page.getByTestId('hint-dismiss').click();
   await page.screenshot({ path: 'test-results/m84-afterglow.png' });
-  await page.getByTestId('side').screenshot({ path: 'test-results/m84-afterglow-panel.png' });
+  await page
+    .getByTestId('charge-card')
+    .screenshot({ path: 'test-results/m84-afterglow-panel.png' });
 
   // scrubbing back returns nothing
   await page.mouse.click(...(await tickXY(page, 650)));
@@ -138,7 +140,9 @@ test('a withdrawn lure’s cost returns over playback as afterglow, never from s
   // ten ticks of playback return 2 each (charge.afterglowPerTick)
   await goTo(page, at + 10);
   expect([await charge(page), await afterglow(page)]).toEqual([start - 80, 60]);
-  await page.getByTestId('side').screenshot({ path: 'test-results/m84-afterglow-returned.png' });
+  await page
+    .getByTestId('charge-card')
+    .screenshot({ path: 'test-results/m84-afterglow-returned.png' });
   expect(errors).toEqual([]);
 });
 
