@@ -1,9 +1,11 @@
-// Settings (06 §8): text size, reduced motion, the focus layer, assist mode and a new game (confirmed in
-// place). The language stays in the top bar. A panel under the top bar, not a modal. M8: the remote
-// telemetry sink's off switch, shown only when the build has one (07 §6).
+// Settings (06 §8): text size, reduced motion, the focus layer, assist mode, the journal pinned open
+// (M8.7) and a new game (confirmed in place). The language stays in the top right pill. A panel under
+// that pill's Settings button, not a modal. M8: the remote telemetry sink's off switch, shown only when
+// the build has one (07 §6).
 import { createSignal, For, Show } from 'solid-js';
 import type { Settings as SettingsT } from '../player/save';
 import type { Game } from './game';
+import { Icon } from './Icon';
 
 type Text = (key: string, p?: Record<string, string | number>) => string;
 
@@ -25,6 +27,7 @@ export function Settings(props: {
     <div class="settings-wrap">
       <button
         type="button"
+        class="pill-button"
         data-testid="settings-open"
         aria-expanded={open() ? 'true' : 'false'}
         onClick={() => {
@@ -32,10 +35,15 @@ export function Settings(props: {
           setConfirming(false);
         }}
       >
-        {props.text('ui.settings')}
+        <Icon name="settings" />
+        <span class="label">{props.text('ui.settings')}</span>
       </button>
       <Show when={open()}>
-        <section class="settings" data-testid="settings" aria-label={props.text('ui.settings')}>
+        <section
+          class="settings panel"
+          data-testid="settings"
+          aria-label={props.text('ui.settings')}
+        >
           <fieldset>
             <legend>{props.text('ui.settings.textSize')}</legend>
             <For each={SIZES}>
@@ -83,6 +91,15 @@ export function Settings(props: {
               onChange={(e) => set({ assist: e.currentTarget.checked })}
             />
             {props.text('ui.settings.assist')}
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              data-testid="journal-pinned"
+              checked={s().journalPinned}
+              onChange={(e) => set({ journalPinned: e.currentTarget.checked })}
+            />
+            {props.text('ui.settings.journalPinned')}
           </label>
           <Show when={props.remote}>
             <label>

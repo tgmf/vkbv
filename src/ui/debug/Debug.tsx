@@ -1,6 +1,8 @@
-// The debug panel (06 §10): behind `?debug=1` or the backquote, open from the start in the debug mode
-// `?dev=1` (no teaser, no saving; docs/questions.md M8-1). Tabs: Tuning, Wave, State, Events, Player,
-// Pin sets, Telemetry, Perf (M8.4). Developer-only text, not translated (decisions.md M0).
+// The debug tabs (06 §10): from M8.7 tabs of the drawer, after Journal, shown only when debug is on
+// (`?debug=1`, the backquote, the debug mode `?dev=1`: no teaser, no saving; docs/questions.md M8-1).
+// Tuning, Wave, State, Events, Player, Pin sets, Telemetry, Perf (M8.4). A tab is mounted only while it
+// is the visible tab of an open drawer, so nothing polls or computes behind it. Developer-only text, not
+// translated (decisions.md M0).
 import { createSignal, For, onSettled, Show, untrack } from 'solid-js';
 import type { SimClient } from '../../bridge/client';
 import type { Pin } from '../../bridge/protocol';
@@ -25,11 +27,9 @@ export interface DebugProps {
   defaults: Tuning;
   /** Validates a whole tuning and starts the day again with it; an error message, or null. */
   retune: (raw: unknown) => string | null;
-  /** The debug mode opens on Pin sets, the normal page on Tuning. */
-  dev: boolean;
 }
 
-const TABS = [
+export const DEBUG_TABS = [
   'Tuning',
   'Wave',
   'State',
@@ -39,64 +39,51 @@ const TABS = [
   'Telemetry',
   'Perf',
 ] as const;
-type Tab = (typeof TABS)[number];
+export type DebugTabName = (typeof DEBUG_TABS)[number];
 
-export function DebugPanel(props: DebugProps) {
-  const [tab, setTab] = createSignal<Tab>(untrack(() => (props.dev ? 'Pin sets' : 'Tuning')));
+/** A debug tab's button test id, as since M8: `debug-tab-pin-sets`. */
+export const debugTabId = (name: DebugTabName): string =>
+  `debug-tab-${name.replace(' ', '-').toLowerCase()}`;
+
+/** One debug tab's content. */
+export function DebugTab(props: DebugProps & { tab: DebugTabName }) {
   const inspect = useInspect(
     () => props.game,
     () => props.sim,
-    () => tab() === 'State' || tab() === 'Wave',
+    () => props.tab === 'State' || props.tab === 'Wave',
   );
   return (
-    <aside class="debug" data-testid="debug" aria-label="debug panel">
-      <div class="tabs" role="tablist">
-        <For each={TABS}>
-          {(name) => (
-            <button
-              type="button"
-              role="tab"
-              data-testid={`debug-tab-${name.replace(' ', '-').toLowerCase()}`}
-              aria-selected={tab() === name ? 'true' : 'false'}
-              onClick={() => setTab(name)}
-            >
-              {name}
-            </button>
-          )}
-        </For>
-      </div>
-      <div role="tabpanel" class="tab">
-        <Show when={tab() === 'Tuning'}>
-          <TuningTab
-            game={props.game}
-            rowsOf={props.rowsOf}
-            defaults={props.defaults}
-            retune={props.retune}
-          />
-        </Show>
-        <Show when={tab() === 'Wave'}>
-          <WaveTab game={props.game} inspect={inspect} />
-        </Show>
-        <Show when={tab() === 'State'}>
-          <StateTab game={props.game} inspect={inspect} />
-        </Show>
-        <Show when={tab() === 'Events'}>
-          <EventsTab game={props.game} sim={props.sim} />
-        </Show>
-        <Show when={tab() === 'Player'}>
-          <PlayerTab game={props.game} retune={props.retune} />
-        </Show>
-        <Show when={tab() === 'Pin sets'}>
-          <PinSetsTab {...props} />
-        </Show>
-        <Show when={tab() === 'Telemetry'}>
-          <TelemetryTab telemetry={props.telemetry} summaryIds={props.summaryIds} />
-        </Show>
-        <Show when={tab() === 'Perf'}>
-          <PerfTab game={props.game} />
-        </Show>
-      </div>
-    </aside>
+    <div class="debug" data-testid="debug" aria-label="debug panel">
+      <Show when={props.tab === 'Tuning'}>
+        <TuningTab
+          game={props.game}
+          rowsOf={props.rowsOf}
+          defaults={props.defaults}
+          retune={props.retune}
+        />
+      </Show>
+      <Show when={props.tab === 'Wave'}>
+        <WaveTab game={props.game} inspect={inspect} />
+      </Show>
+      <Show when={props.tab === 'State'}>
+        <StateTab game={props.game} inspect={inspect} />
+      </Show>
+      <Show when={props.tab === 'Events'}>
+        <EventsTab game={props.game} sim={props.sim} />
+      </Show>
+      <Show when={props.tab === 'Player'}>
+        <PlayerTab game={props.game} retune={props.retune} />
+      </Show>
+      <Show when={props.tab === 'Pin sets'}>
+        <PinSetsTab {...props} />
+      </Show>
+      <Show when={props.tab === 'Telemetry'}>
+        <TelemetryTab telemetry={props.telemetry} summaryIds={props.summaryIds} />
+      </Show>
+      <Show when={props.tab === 'Perf'}>
+        <PerfTab game={props.game} />
+      </Show>
+    </div>
   );
 }
 
@@ -286,7 +273,10 @@ const pct = (xs: readonly number[], q: number) =>
  * grew by more than 1.5× since the first edit. Read from the controller twice a second.
  */
 function PerfTab(props: { game: Game }) {
-  const [perf, setPerf] = createSignal(untrack(() => props.game.perf()), { equals: false });
+  const [perf, setPerf] = createSignal(
+    untrack(() => props.game.perf()),
+    { equals: false },
+  );
   onSettled(() => {
     const id = setInterval(() => setPerf(props.game.perf()), PERF_REFRESH_MS);
     return () => clearInterval(id);
@@ -295,7 +285,8 @@ function PerfTab(props: { game: Game }) {
   const warnings = () => {
     const out: string[] = [];
     for (const a of perf().actions)
-      if (a.requests > 1) out.push(`${a.kind} at tick ${a.tick} sent ${a.requests} recompute requests`);
+      if (a.requests > 1)
+        out.push(`${a.kind} at tick ${a.tick} sent ${a.requests} recompute requests`);
     const e = edits();
     const first = e[0]?.msPerTick ?? null;
     const last = e[e.length - 1]?.msPerTick ?? null;

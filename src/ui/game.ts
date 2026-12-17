@@ -82,6 +82,7 @@ export const defaultSettings = (c: Content): Settings => ({
   assist: c.tuning.flags.assist,
   volume: 100,
   telemetry: true,
+  journalPinned: false,
 });
 
 export interface GameOptions {

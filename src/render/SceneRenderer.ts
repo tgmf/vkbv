@@ -63,6 +63,11 @@ export interface SceneView {
   pointer: [number, number] | null;
   /** Added in M8: assist mode's story markers (empty with assist mode off). */
   assist: AssistMarker[];
+  /**
+   * Added in M8.7: CSS pixels of the canvas's right side covered by the open drawer (0 when closed).
+   * Follow keeps the followed cat in the middle of the rest (docs/questions.md M8.7-2).
+   */
+  inset: number;
 }
 
 export interface SceneRenderer {

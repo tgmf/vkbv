@@ -1,11 +1,15 @@
-// The world view (06 §2): the canvas, the animation loop that drives the shuttle and the renderer, the
-// follow toggle. M6: the held card's or power's targets, clicks and taps that pin or inspect, Gaze's
-// ring under the pointer, notices where something was refused, the special's confirm step and the
-// inspect panel. Floats live here and in src/render only.
+// The world view (06 §2): the canvas, the animation loop that drives the shuttle and the renderer. M6:
+// the held card's or power's targets, clicks and taps that pin or inspect, Gaze's ring under the
+// pointer, notices where something was refused, the special's confirm step and the inspect panel.
+// M8.7: the canvas fills the window; the follow toggle sits in the top right pill; notices stand at top
+// centre in the width the drawer leaves free; the inspect panel at the left under the top pill.
+// Floats live here and in src/render only.
 import { createSignal, For, onSettled, Show } from 'solid-js';
 import type { Target } from '../player/actions';
 import { storyMarks } from '../player/assist';
 import { createGrayboxRenderer, type Bubble, type SceneView } from '../render';
+import { CardFace } from './Card';
+import { Clip } from './Clip';
 import { reducedMotion } from './motion';
 import type { Game } from './game';
 import { pickAt, targetKey, toPick, toTarget, type SceneHandle } from './scene';
@@ -17,7 +21,11 @@ export interface WorldProps {
   seed: number;
   labels: () => Readonly<Record<string, string>>;
   text: (key: string, p?: Record<string, string | number>) => string;
-  followName: () => string;
+  /** Follow Marti (06 §2), toggled in the top right pill; a pan turns it off. */
+  follow: () => boolean;
+  setFollow: (on: boolean) => void;
+  /** CSS pixels of the canvas's right side the open drawer covers (M8.7). */
+  inset: () => number;
 }
 
 const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
@@ -27,8 +35,19 @@ const POSITIONS_MS = 200;
 export function World(props: WorldProps) {
   let canvas: HTMLCanvasElement | undefined;
   let box: HTMLDivElement | undefined;
-  const [follow, setFollow] = createSignal(true);
   let teaser: { labels: Readonly<Record<string, string>>; view: SceneView | null } | null = null;
+  // The confirm step stands under its target, or above it when under would reach the hand row, and
+  // inside the width the drawer leaves free (06 §1).
+  const [confirmBox, setConfirmBox] = createSignal<[number, number]>([0, 0]);
+  const confirmAt = (at: readonly [number, number]) => {
+    const [w, h] = confirmBox();
+    const floor = (document.querySelector('.bottom')?.getBoundingClientRect().top ?? innerHeight) - 10;
+    const right = innerWidth - props.inset() - 10 - w;
+    return {
+      left: `${Math.max(10, Math.min(right, at[0] - w / 2))}px`,
+      top: `${at[1] + 12 + h > floor ? Math.max(10, at[1] - 12 - h) : at[1] + 12}px`,
+    };
+  };
   let revealed: { list: readonly string[]; set: ReadonlySet<string> } = {
     list: [],
     set: new Set(),
@@ -52,7 +71,7 @@ export function World(props: WorldProps) {
     if (ui().phase === 'teaser') {
       const labels = props.labels();
       if (teaser?.labels !== labels) teaser = { labels, view: teaserView(c(), labels, motionOff) };
-      return teaser.view;
+      return teaser.view && { ...teaser.view, inset: props.inset() };
     }
     if (ui().phase !== 'play') return null;
     const { player, view, frac } = props.game.now();
@@ -102,7 +121,7 @@ export function World(props: WorldProps) {
       bubbles,
       labels: props.labels(),
       // the strike (06 §9): the view holds on the meeting for the ticks after it
-      follow: follow() || struck(tick) ? (player.followed[0] ?? null) : null,
+      follow: props.follow() || struck(tick) ? (player.followed[0] ?? null) : null,
       pointer: pointer && rect ? [pointer[0] - rect.left, pointer[1] - rect.top] : null,
       // assist mode (06 §2): story markers from src/player, drawn by the renderer
       assist: storyMarks(player, view, c(), u.held, settings.assist).map((m) => ({
@@ -112,6 +131,7 @@ export function World(props: WorldProps) {
         ring: m.ring,
         objects: m.objects,
       })),
+      inset: props.inset(),
     };
   };
 
@@ -137,7 +157,7 @@ export function World(props: WorldProps) {
     const el = canvas;
     if (!el) return;
     const renderer = createGrayboxRenderer(c(), {
-      onPan: () => setFollow(false),
+      onPan: () => props.setFollow(false),
       seed: props.seed,
     });
     renderer.mount(el);
@@ -226,28 +246,15 @@ export function World(props: WorldProps) {
   return (
     <div class="world-view" ref={(e) => (box = e)} data-held={ui().held ? 'true' : 'false'}>
       <canvas ref={(e) => (canvas = e)} data-testid="scene" />
-      <button
-        type="button"
-        class="follow"
-        data-testid="follow"
-        aria-pressed={follow() ? 'true' : 'false'}
-        onClick={() => setFollow(!follow())}
-      >
-        {props.followName()}
-      </button>
-      <For each={ui().notices}>
-        {(n) => (
-          <div
-            class="notice"
-            role="status"
-            data-testid="notice"
-            data-key={n.key}
-            style={{ left: `${n.at[0]}px`, top: `${n.at[1]}px` }}
-          >
-            {props.text(n.key, n.params)}
-          </div>
-        )}
-      </For>
+      <div class="notices">
+        <For each={ui().notices}>
+          {(n) => (
+            <div class="notice" role="status" data-testid="notice" data-key={n.key}>
+              {props.text(n.key, n.params)}
+            </div>
+          )}
+        </For>
+      </div>
       <Show when={ui().confirmStep}>
         {(step) => (
           <div
@@ -255,7 +262,8 @@ export function World(props: WorldProps) {
             role="group"
             aria-label={props.text('ui.special.title')}
             data-testid="special-confirm"
-            style={{ left: `${step().at[0]}px`, top: `${step().at[1]}px` }}
+            ref={(e) => queueMicrotask(() => setConfirmBox([e.offsetWidth, e.offsetHeight]))}
+            style={confirmAt(step().at)}
           >
             <p>{props.text(`card.${step().card}.special`)}</p>
             <p class="once">{props.text('ui.special.once')}</p>
@@ -282,19 +290,24 @@ export function World(props: WorldProps) {
       <Show when={inspected()}>
         {(i) => (
           <section
-            class="inspect"
+            class="inspect panel"
             data-testid="inspect-panel"
             aria-label={props.text('ui.inspect')}
           >
-            <h2>{props.text(objectDef()?.nameKey ?? '')}</h2>
+            <h2>
+              <Clip text={props.text(objectDef()?.nameKey ?? '')} />
+            </h2>
             <p>{props.text(objectDef()?.storyKey ?? '')}</p>
             <Show when={i().card}>
               {(card) => (
-                <p class="found" data-testid="inspect-card">
-                  {props.text('ui.inspect.found', {
-                    card: props.text(c().card[card()]?.nameKey ?? ''),
-                  })}
-                </p>
+                <div class="found" data-testid="inspect-card">
+                  <p>
+                    {props.text('ui.inspect.found', {
+                      card: props.text(c().card[card()]?.nameKey ?? ''),
+                    })}
+                  </p>
+                  <CardFace content={c()} id={card()} text={props.text} size="full" />
+                </div>
               )}
             </Show>
             <button

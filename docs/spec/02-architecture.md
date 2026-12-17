@@ -176,6 +176,9 @@ interface SceneView {                  // what the renderer gets every animation
                                        // and Gaze's ring sit there while something is held
   // added in M8:
   assist: AssistMarker[];              // assist mode's story markers (06 §2); empty when it is off
+  // added in M8.7 (docs/questions.md M8.7-2):
+  inset: number;                       // CSS px of the canvas's right side the open drawer covers;
+                                       // follow keeps the cat in the middle of the rest
 }
 interface AssistMarker {               // src/player's story markers (06 §2)
   key: string;                         // seeds its pulse cycle (render only)

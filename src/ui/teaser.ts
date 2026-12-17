@@ -77,5 +77,6 @@ export function teaserView(
     follow: first,
     pointer: null,
     assist: [],
+    inset: 0,
   };
 }

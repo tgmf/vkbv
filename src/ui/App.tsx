@@ -2,21 +2,22 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack }
 import type { SimClient } from '../bridge/client';
 import type { Pin } from '../bridge/protocol';
 import type { Tuning, TuningRow } from '../content/schemas/tuning';
-import { LOCALES, setLocale, t, type Locale } from '../i18n/t';
+import { setLocale, t, type Locale } from '../i18n/t';
 import { handOf } from '../player/targets';
 import { BreakAlert } from './BreakAlert';
-import { clockText } from './clock';
+import { ChargeCard } from './ChargeCard';
 import type { SummaryIds, Telemetry } from '../telemetry';
-import { DebugPanel } from './debug/Debug';
+import type { DebugTabName } from './debug/Debug';
+import { Drawer, DRAWER_MAX_SHARE, DRAWER_MIN, type DrawerTab } from './Drawer';
 import { EndScreen, HintLine, TeaserCard, TelemetryNotice } from './Flow';
 import type { Game } from './game';
 import { Hand } from './Hand';
+import { watchedLines } from './Journal';
 import { reducedMotion } from './motion';
 import { createSceneHandle } from './scene';
-import { Settings } from './Settings';
-import { SidePanel } from './SidePanel';
 import { Targets } from './Targets';
 import { Timeline } from './Timeline';
+import { TopBar } from './TopBar';
 import { World } from './World';
 
 const [locale, setLocaleSignal] = createSignal<Locale>('en');
@@ -53,13 +54,102 @@ export interface AppProps {
   firstVisit: boolean;
 }
 
-/** The layout of 06 §1: top bar, world view, side panel, hand, the break alert and the timeline. */
+/** The drawer's widths, kept in the browser beside the save, never in it (M8.7 item 3). */
+const UI_KEY = 'acfw.ui';
+const DEFAULT_WIDTHS = { journal: 320, debug: 480 };
+type Widths = typeof DEFAULT_WIDTHS;
+const DRAWER_EDGE = 8; // the drawer's margin from the window's edge, and its gap to what is left of it
+
+function loadWidths(): Widths {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(UI_KEY) ?? '{}');
+    const o = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+    const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+    return {
+      journal: num(o['journal'], DEFAULT_WIDTHS.journal),
+      debug: num(o['debug'], DEFAULT_WIDTHS.debug),
+    };
+  } catch {
+    return { ...DEFAULT_WIDTHS };
+  }
+}
+
+/**
+ * The layout of 06 §1 (M8.7): the world fills the window; over it the top pills, the drawer on the right,
+ * and at the bottom the charge card, the hand, the break alert and the full-width timeline.
+ */
 export function App(props: AppProps) {
   const c = () => props.game.content;
   const ui = () => props.game.ui;
   const scene = createSceneHandle();
-  const [debug, setDebug] = createSignal(
-    untrack(() => props.dev) || new URLSearchParams(location.search).get('debug') === '1',
+  const debugParam = new URLSearchParams(location.search).get('debug') === '1';
+  const [debug, setDebug] = createSignal(untrack(() => props.dev) || debugParam);
+  const [follow, setFollow] = createSignal(true);
+
+  // the drawer (M8.7 item 3): closed by default. `?dev=1` opens it on the debug tabs (on Pin sets, as
+  // the debug panel did), `?debug=1` on Tuning, a pinned journal on Journal.
+  const firstTab = untrack((): DrawerTab =>
+    props.dev ? 'Pin sets' : debugParam ? 'Tuning' : 'journal',
+  );
+  const [drawerOpen, setDrawerOpen] = createSignal(
+    untrack(() => props.dev || debugParam || props.game.ui.settings.journalPinned),
+  );
+  const [tab, setTab] = createSignal<DrawerTab>(firstTab);
+  const [lastDebug, setLastDebug] = createSignal<DebugTabName>(
+    firstTab === 'journal' ? 'Tuning' : firstTab,
+  );
+  const [widths, setWidths] = createSignal<Widths>(loadWidths());
+  const [viewport, setViewport] = createSignal(innerWidth);
+  const maxWidth = () => Math.max(DRAWER_MIN, DRAWER_MAX_SHARE * viewport());
+  const group = (): keyof Widths => (tab() === 'journal' ? 'journal' : 'debug');
+  const drawerWidth = () => Math.max(DRAWER_MIN, Math.min(maxWidth(), widths()[group()]));
+  /** CSS pixels on the right the open drawer takes from the world: the free width ends there. */
+  const covered = () => (drawerOpen() ? drawerWidth() + 2 * DRAWER_EDGE : 0);
+  const resize = (w: number) => {
+    const next = {
+      ...widths(),
+      [group()]: Math.round(Math.max(DRAWER_MIN, Math.min(maxWidth(), w))),
+    };
+    setWidths(next);
+    if (!props.dev) localStorage.setItem(UI_KEY, JSON.stringify(next));
+  };
+  const openJournal = () => {
+    if (drawerOpen() && tab() === 'journal') return setDrawerOpen(false);
+    setTab('journal');
+    setDrawerOpen(true);
+  };
+  const openDebug = () => {
+    setDebug(true);
+    if (drawerOpen() && tab() !== 'journal') return setDrawerOpen(false);
+    setTab(lastDebug());
+    setDrawerOpen(true);
+  };
+  const pickTab = (next: DrawerTab) => {
+    setTab(next);
+    if (next !== 'journal') setLastDebug(next);
+  };
+
+  // the journal button's dot: a new line or hook while the journal is not showing, outside a re-run.
+  // During a re-run the lines are not counted (a streamed patch must stay cheap, 07 §4); what the
+  // re-run brought is taken as known when it ends, never as new.
+  const [unread, setUnread] = createSignal(false);
+  let known = { lines: 0, hooks: 0 };
+  createEffect(
+    () => {
+      const quiet = ui().phase === 'play' && ui().pending === null && ui().streamedUpTo === null;
+      return {
+        lines: quiet ? watchedLines(props.game).length : null,
+        hooks: ui().player.journal.hooks.length,
+        showing: drawerOpen() && tab() === 'journal',
+      };
+    },
+    (now, before) => {
+      if (now.showing) setUnread(false);
+      if (now.lines === null) return;
+      const grew = now.lines > known.lines || now.hooks > known.hooks;
+      known = { lines: now.lines, hooks: now.hooks };
+      if (grew && !now.showing && before?.lines !== null) setUnread(true);
+    },
   );
   const labels = createMemo(() => {
     const out: Record<string, string> = {};
@@ -76,6 +166,7 @@ export function App(props: AppProps) {
     (s) => {
       if (s.lang !== locale()) switchLocale(s.lang);
       document.documentElement.style.fontSize = `${s.textSize}%`;
+      document.documentElement.dataset['textSize'] = String(s.textSize);
       document.documentElement.dataset['motion'] = reducedMotion(s.reducedMotion)
         ? 'reduce'
         : 'full';
@@ -91,8 +182,14 @@ export function App(props: AppProps) {
       )
         return;
       const g = props.game;
+      // the drawer (06 §8): ` the debug tabs (turning debug on for the page), N the journal
       if (e.key === '`') {
-        setDebug((d) => !d);
+        openDebug();
+        e.preventDefault();
+        return;
+      }
+      if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        openJournal();
         e.preventDefault();
         return;
       }
@@ -133,9 +230,14 @@ export function App(props: AppProps) {
           if (gaze) g.hold({ power: gaze.id });
           break;
         }
-        case 'Escape':
-          g.escape();
+        case 'Escape': {
+          // a hold, a confirm step, the alert or the inspect panel first; then the drawer
+          const u = ui();
+          if (u.held || u.confirmStep || u.inspecting || u.pending?.phase === 'alert') g.escape();
+          else if (drawerOpen()) setDrawerOpen(false);
+          else return;
           break;
+        }
         case ' ':
           g.press('play');
           break;
@@ -173,42 +275,36 @@ export function App(props: AppProps) {
     const onPointer = () => {
       if (ui().phase === 'teaser') props.game.skipTeaser();
     };
+    // the timeline's and the pills' heights place the drawer between them
+    const onResize = () => setViewport(innerWidth);
+    const shell = document.querySelector<HTMLElement>('.shell');
+    const ro = new ResizeObserver(() => {
+      const line = document.querySelector('[data-testid="timeline"]')?.getBoundingClientRect();
+      const top = document.querySelector('.pill-right')?.getBoundingClientRect();
+      shell?.style.setProperty('--timeline-h', `${Math.round(line?.height ?? 120)}px`);
+      shell?.style.setProperty('--top-h', `${Math.round(top?.bottom ?? 48)}px`);
+    });
+    for (const sel of ['[data-testid="timeline"]', '.pill-right']) {
+      const el = document.querySelector(sel);
+      if (el) ro.observe(el);
+    }
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointer);
+    addEventListener('resize', onResize);
     return () => {
+      ro.disconnect();
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointer);
+      removeEventListener('resize', onResize);
     };
   });
 
   return (
-    <div class="shell" data-phase={ui().phase}>
-      <header class="topbar">
-        <h1 data-testid="town">{tr('ui.town')}</h1>
-        <span class="clock" data-testid="clock">
-          {clockText(c(), ui().playhead)}
-        </span>
-        <Show when={!props.dev}>
-          <Settings game={props.game} text={tr} newGame={props.newGame} remote={props.remote} />
-        </Show>
-        <div class="lang" role="group" aria-label={tr('ui.language')}>
-          <For each={LOCALES}>
-            {(l) => (
-              <button
-                type="button"
-                data-testid={`locale-${l}`}
-                aria-pressed={locale() === l ? 'true' : 'false'}
-                onClick={() => {
-                  switchLocale(l);
-                  props.game.setSettings({ lang: l });
-                }}
-              >
-                {tr(`ui.locale.${l}`)}
-              </button>
-            )}
-          </For>
-        </div>
-      </header>
+    <div
+      class="shell"
+      data-phase={ui().phase}
+      style={{ '--drawer-space': `${covered()}px`, '--drawer-edge': `${DRAWER_EDGE}px` }}
+    >
       <main class="world" data-testid="world" aria-label={tr('ui.world')}>
         <World
           game={props.game}
@@ -216,32 +312,66 @@ export function App(props: AppProps) {
           seed={props.seed}
           labels={labels}
           text={tr}
-          followName={followName}
+          follow={follow}
+          setFollow={setFollow}
+          inset={covered}
         />
         <TeaserCard game={props.game} text={tr} />
         <Targets game={props.game} scene={scene} text={tr} />
       </main>
-      <SidePanel game={props.game} text={tr} />
-      <Hand game={props.game} scene={scene} text={tr} />
-      <BreakAlert game={props.game} text={tr} />
-      <Timeline game={props.game} text={tr} />
-      <EndScreen game={props.game} text={tr} />
-      <HintLine game={props.game} text={tr} />
-      <TelemetryNotice game={props.game} text={tr} show={props.remote && props.firstVisit} />
-      <Show when={debug()}>
-        <DebugPanel
+      <TopBar
+        game={props.game}
+        text={tr}
+        dev={props.dev}
+        remote={props.remote}
+        newGame={props.newGame}
+        locale={locale}
+        onLocale={(l) => {
+          switchLocale(l);
+          props.game.setSettings({ lang: l });
+        }}
+        follow={follow()}
+        onFollow={() => setFollow(!follow())}
+        followName={followName()}
+        journalOpen={drawerOpen() && tab() === 'journal'}
+        unread={unread()}
+        onJournal={openJournal}
+      />
+      <Show when={drawerOpen()}>
+        <Drawer
           game={props.game}
-          sim={props.sim}
-          pinsets={props.pinsets}
-          seed={props.seed}
-          telemetry={props.telemetry}
-          summaryIds={props.summaryIds}
-          rowsOf={props.rowsOf}
-          defaults={props.defaults}
-          retune={props.retune}
-          dev={props.dev}
+          text={tr}
+          tab={tab()}
+          debug={debug()}
+          width={drawerWidth()}
+          maxWidth={maxWidth()}
+          debugProps={{
+            game: props.game,
+            sim: props.sim,
+            pinsets: props.pinsets,
+            seed: props.seed,
+            telemetry: props.telemetry,
+            summaryIds: props.summaryIds,
+            rowsOf: props.rowsOf,
+            defaults: props.defaults,
+            retune: props.retune,
+          }}
+          onTab={pickTab}
+          onClose={() => setDrawerOpen(false)}
+          onResize={resize}
         />
       </Show>
+      <div class="bottom">
+        <div class="hand-row">
+          <ChargeCard game={props.game} text={tr} />
+          <Hand game={props.game} scene={scene} text={tr} />
+          <BreakAlert game={props.game} text={tr} />
+        </div>
+        <Timeline game={props.game} text={tr} />
+      </div>
+      <EndScreen game={props.game} text={tr} />
+      <HintLine game={props.game} text={tr} inset={covered} />
+      <TelemetryNotice game={props.game} text={tr} show={props.remote && props.firstVisit} />
     </div>
   );
 }

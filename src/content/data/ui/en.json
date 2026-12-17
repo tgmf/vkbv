@@ -101,5 +101,16 @@
   "ui.crash.text": "The game hit an error and stopped. Copy the details for the developers, then reload.",
   "ui.crash.copy": "Copy details",
   "ui.crash.copied": "Copied",
-  "ui.crash.reload": "Reload"
+  "ui.crash.reload": "Reload",
+  "ui.controls": "Controls",
+  "ui.drawer": "Journal and tools",
+  "ui.drawer.resize": "Resize the panel",
+  "ui.drawer.scrollLeft": "Earlier tabs",
+  "ui.drawer.scrollRight": "More tabs",
+  "ui.drawer.pin": "Keep the journal open",
+  "ui.journal.new": "New entries",
+  "ui.settings.journalPinned": "Keep the journal open",
+  "ui.card.on.cat": "cat",
+  "ui.card.on.object": "thing",
+  "ui.card.on.place": "place"
 }

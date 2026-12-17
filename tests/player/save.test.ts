@@ -25,6 +25,7 @@ const settings: Settings = {
   assist: false,
   volume: 80,
   telemetry: false,
+  journalPinned: true,
 };
 
 /** A fake storage, as `localStorage` would be. */
@@ -95,6 +96,15 @@ describe('save, reload, continue (04 §9)', () => {
     expect(got?.settings).toEqual({ ...settings, telemetry: true });
   });
 
+  it('a save from before M8.7, without the journal pinned setting, loads with it off', () => {
+    const p = driver(files);
+    p.start(1, 1);
+    const old: Partial<Settings> = { ...settings };
+    delete old.journalPinned;
+    const got = deserialize(JSON.stringify({ player: p.player, settings: old }), tiny);
+    expect(got?.settings).toEqual({ ...settings, journalPinned: false });
+  });
+
   it('a v 2 save (before M8.4) loads as v 4: afterglow 0, unique cards out of spent, played 0 (04 §9)', () => {
     const d = driver(files);
     d.start(1, 1);
@@ -163,10 +173,16 @@ describe('save, reload, continue (04 §9)', () => {
     // the fact of the tick just played is that tick's predecessor: the latest is 19 at playhead 20
     const latest = Math.max(...d.player.watched.map((f) => f.tick));
     expect(latest).toBe(19);
-    expect(got?.player).toEqual({ ...d.player, frontier: { ...d.player.frontier, played: latest } });
+    expect(got?.player).toEqual({
+      ...d.player,
+      frontier: { ...d.player.frontier, played: latest },
+    });
     // a v 3 save carrying played is not a v 3 save
     expect(
-      deserialize(JSON.stringify({ player: { ...v3, frontier: d.player.frontier }, settings }), tiny),
+      deserialize(
+        JSON.stringify({ player: { ...v3, frontier: d.player.frontier }, settings }),
+        tiny,
+      ),
     ).toBeNull();
   });
 });

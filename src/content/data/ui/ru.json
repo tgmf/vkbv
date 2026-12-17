@@ -101,5 +101,16 @@
   "ui.crash.text": "В игре произошла ошибка, и она остановилась. Скопируйте подробности для разработчиков и перезагрузите страницу.",
   "ui.crash.copy": "Скопировать подробности",
   "ui.crash.copied": "Скопировано",
-  "ui.crash.reload": "Перезагрузить"
+  "ui.crash.reload": "Перезагрузить",
+  "ui.controls": "Управление",
+  "ui.drawer": "Журнал и инструменты",
+  "ui.drawer.resize": "Изменить ширину панели",
+  "ui.drawer.scrollLeft": "Предыдущие вкладки",
+  "ui.drawer.scrollRight": "Ещё вкладки",
+  "ui.drawer.pin": "Не закрывать журнал",
+  "ui.journal.new": "Новые записи",
+  "ui.settings.journalPinned": "Не закрывать журнал",
+  "ui.card.on.cat": "кот",
+  "ui.card.on.object": "вещь",
+  "ui.card.on.place": "место"
 }

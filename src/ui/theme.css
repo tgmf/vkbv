@@ -1,21 +1,32 @@
+/* The alpha interface (M8.7, 06 §1): a light notebook-paper look. The world fills the window; every
+   control floats over it on small paper panels. Tokens from the M8.7 brief; contrast checked by
+   tests/ui/contrast.test.ts. */
 :root {
-  --bg: #1b1d22;
-  --panel: #262930;
-  --line: #3a3e47;
-  --text: #e6e8ee;
-  --muted: #9aa0ab;
-  --accent: #f2c230;
-  --error: #e0645a;
+  --paper: #f8f3e8;
+  --paper-glass: rgb(248 243 232 / 0.92);
+  --paper-line: #dcd3c1;
+  --card-art: #e4dccb;
+  --ink: #3a3834;
+  --ink-soft: #625d54;
+  --accent: #b5432f; /* selection, the playhead, a held card */
+  --focus: #2f6fb0; /* focus rings, 2 px */
+  --charge: #e9b949; /* the meter's fill; never behind text */
+  --highlight: #f6dc8a; /* drive keys in voiced lines, ink text on it */
+  --error: #a8382c;
   --font: system-ui, sans-serif;
   --mono: ui-monospace, monospace;
+  --pill: 999px;
+  --radius: 10px;
+  --card-radius: 8px;
 }
 
 html,
 body {
   margin: 0;
   height: 100%;
-  background: var(--bg);
-  color: var(--text);
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
   font: 0.875rem/1.4 var(--font);
 }
 
@@ -24,77 +35,63 @@ body {
   height: 100%;
 }
 
-/* 06 §1: top bar, world view and side panel, hand, the full-width timeline */
 .shell {
-  display: grid;
-  grid-template-columns: 1fr 240px;
-  grid-template-rows: auto 1fr auto auto auto;
-  grid-template-areas:
-    'top side'
-    'world side'
-    'hand side'
-    'alert alert'
-    'timeline timeline';
-}
-
-.topbar {
-  grid-area: top;
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 16px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
-}
-
-.topbar h1 {
-  margin: 0;
-  font-size: 1rem;
-}
-
-.lang button {
-  font: inherit;
-  color: var(--muted);
-  background: none;
-  border: 1px solid var(--line);
-  padding: 2px 8px;
-  cursor: pointer;
-}
-
-.lang button[aria-pressed='true'] {
-  color: var(--text);
-  border-color: var(--accent);
-}
-
-.world {
-  grid-area: world;
   position: relative;
-  min-height: 0;
   overflow: hidden;
 }
 
-.content-error {
-  padding: 24px;
-  color: var(--error);
-}
-
-.topbar .clock {
-  font: 1rem/1 var(--mono);
-  margin-right: auto;
+.panel {
+  background: var(--paper-glass);
+  border: 1px solid var(--paper-line);
+  border-radius: var(--radius);
 }
 
 button {
   font: inherit;
-  color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  padding: 4px 10px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--paper-line);
+  border-radius: var(--pill);
+  padding: 4px 12px;
   cursor: pointer;
 }
 
 button[aria-pressed='true'] {
   border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+button:disabled,
+button[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--paper-line);
+  border-radius: 6px;
+}
+
+.icon {
+  flex: none;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  padding: 4px;
+  border-color: transparent;
+  background: transparent;
 }
 
 .sr-only {
@@ -106,7 +103,49 @@ button[aria-pressed='true'] {
   white-space: nowrap;
 }
 
-/* --- world view ------------------------------------------------------------------------- */
+.content-error {
+  padding: 24px;
+  color: var(--error);
+}
+
+/* --- text that may be cut off, and its tooltip (M8.7 item 5) ------------------------------------ */
+.clip {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.clip.lines {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  line-clamp: var(--lines);
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 100;
+  max-width: min(28em, calc(100vw - 12px));
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 0.875rem/1.4 var(--font);
+  white-space: normal;
+  pointer-events: none;
+}
+
+/* --- the world view: the whole window ----------------------------------------------------------- */
+.world {
+  position: absolute;
+  z-index: 0; /* its own stacking context: the renderer's labels sort among themselves, under the panels */
+  inset: 0;
+  overflow: hidden;
+}
+
 .world-view,
 .world-view canvas {
   position: absolute;
@@ -120,21 +159,34 @@ button[aria-pressed='true'] {
   cursor: grab;
 }
 
+.world-view[data-held='true'] canvas {
+  cursor: crosshair;
+}
+
 .world-view,
 .timeline .tracks {
   user-select: none;
 }
 
+/* text the renderer draws over the world (06 §2): ink with a paper halo; never clipped (M8.7-4) */
 .scene-css {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
-.scene-label {
+.scene-label,
+.scene-name {
   font-size: 0.875rem;
-  color: var(--muted);
+  color: var(--ink);
   white-space: nowrap;
+  text-shadow:
+    0 0 2px var(--paper),
+    0 0 4px var(--paper);
+}
+
+.scene-name {
+  font-weight: 600;
 }
 
 .scene-label.fogged,
@@ -143,29 +195,28 @@ button[aria-pressed='true'] {
   opacity: 0.75;
 }
 
-.scene-name {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--text);
-  text-shadow: 0 1px 2px #000;
-}
-
-.scene-story {
-  font-size: 1.125rem;
-  color: #e3c2ff;
-  text-shadow: 0 0 6px #b77cff;
-}
-
-.scene-story.ring {
-  color: #ffffff;
-}
-
 .scene-cluster {
   font-size: 0.875rem;
   padding: 0 6px;
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.6);
-  color: var(--text);
+  border-radius: var(--pill);
+  background: var(--paper-glass);
+  border: 1px solid var(--paper-line);
+  color: var(--ink);
+}
+
+/* assist mode's story markers (06 §2) */
+.scene-story {
+  padding: 0 6px;
+  font-size: 1rem;
+  border-radius: var(--pill);
+  background: var(--highlight);
+  border: 1px solid var(--paper-line);
+  color: var(--ink);
+}
+
+.scene-story.ring {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .scene-bubble {
@@ -180,163 +231,233 @@ button[aria-pressed='true'] {
 
 .scene-bubble .bubble {
   padding: 6px 10px;
-  border-radius: 10px;
-  background: #f4f1e8;
-  color: #1b1d22;
+  border-radius: var(--radius);
+  background: var(--paper);
+  border: 1px solid var(--paper-line);
+  color: var(--ink);
   font-size: 0.875rem;
 }
 
-.follow {
+/* --- the top pills (06 §1) ------------------------------------------------------------------- */
+.pill {
   position: absolute;
+  z-index: 10;
   top: 8px;
-  left: 8px;
-}
-
-/* --- side panel and hand (06 §4, §5, §6) ---------------------------------------------------- */
-.side {
-  grid-area: side;
-  overflow: auto;
-  padding: 8px 12px;
-  background: var(--panel);
-  border-left: 1px solid var(--line);
-}
-
-.side h2 {
-  margin: 8px 0 4px;
-  font-size: 0.875rem;
-  color: var(--muted);
-}
-
-.side h3 {
-  margin: 4px 0;
-  font-size: 0.875rem;
-  font-weight: normal;
-  color: var(--muted);
-}
-
-.hand {
-  grid-area: hand;
   display: flex;
   align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--paper-glass);
+  border: 1px solid var(--paper-line);
+  border-radius: var(--pill);
+}
+
+.pill-left {
+  left: 8px;
   gap: 12px;
-  min-height: 56px;
-  padding: 6px 12px;
-  border-top: 1px solid var(--line);
-  background: var(--panel);
-  overflow-x: auto;
+  padding: 5px 16px;
 }
 
-.hand .cards {
-  display: flex;
-  gap: 8px;
+.pill-left h1 {
   margin: 0;
-  padding: 0;
-  list-style: none;
+  font-size: 1rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.card {
+.pill-left .clock {
+  font: 1rem/1 var(--mono);
+}
+
+.pill-right {
+  right: 8px;
+  max-width: calc(100% - 16px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.pill-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-color: transparent;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.pill-right .lang {
+  display: flex;
+}
+
+.unread {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1px solid var(--paper);
+}
+
+/* on a narrow window or at the largest text: icons only, each keeps its name */
+@media (max-width: 1150px) {
+  .pill-button .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+html[data-text-size='150'] .pill-button .label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* --- settings: a panel under its button, not a modal (06 §8) ---------------------------------- */
+.settings-wrap {
+  position: relative;
+}
+
+.settings {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 150px;
-  padding: 6px 8px;
-  text-align: left;
-  border-radius: 6px;
+  gap: 10px;
+  min-width: 18em;
+  padding: 12px;
+  background: var(--paper);
+}
+
+.settings fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.settings legend {
+  margin-bottom: 4px;
+}
+
+.settings label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.settings .confirm p {
+  margin: 0 0 6px;
+}
+
+/* --- the drawer (M8.7 item 3) ----------------------------------------------------------------- */
+.drawer {
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 8;
+  right: var(--drawer-edge, 8px);
+  top: calc(var(--top-h, 48px) + 8px);
+  bottom: calc(var(--timeline-h, 120px) + 8px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.drawer .resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -6px;
+  width: 12px;
+  cursor: ew-resize;
   touch-action: none;
 }
 
-.card .name {
-  font-weight: 600;
-}
-
-.card .text,
-.card .hint {
-  font-size: 0.875rem;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-
-.card[data-held='true'] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent);
-  transform: translateY(-4px);
-}
-
-.card[data-arrived='true'] {
-  animation: arrive 0.8s ease-out;
-}
-
-.hand .piles {
-  margin: 0;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-@keyframes arrive {
-  from {
-    transform: translateY(-40px) scale(0.9);
-    opacity: 0;
-  }
-  to {
-    transform: none;
-    opacity: 1;
-  }
-}
-
-.meter {
-  position: relative;
-  height: 12px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: var(--bg);
-}
-
-.meter .fill {
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.4s ease-out;
-}
-
-.meter .glow {
+.drawer .resize::after {
+  content: '';
   position: absolute;
-  top: 0;
-  height: 100%;
-  background: var(--accent);
-  opacity: 0.3;
-  transition:
-    left 0.4s ease-out,
-    width 0.4s ease-out;
-}
-
-.meter .cost {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
+  top: 50%;
+  left: 5px;
   width: 2px;
-  margin-left: -1px;
-  background: var(--text);
+  height: 32px;
+  margin-top: -16px;
+  border-radius: 1px;
+  background: var(--paper-line);
 }
 
-.power {
+.drawer-head {
   display: flex;
-  flex-direction: column;
+  align-items: flex-end;
   gap: 2px;
-  margin-bottom: 6px;
+  padding: 4px 4px 0 8px;
+  border-bottom: 1px solid var(--paper-line);
 }
 
-.power .why {
+.drawer .tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.drawer .tab {
+  flex: none;
+  max-width: 10em;
+  padding: 4px 10px;
+  border-color: transparent;
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
+  background: transparent;
+}
+
+.drawer .tab[aria-selected='true'] {
+  border-color: var(--paper-line);
+  border-bottom-color: var(--paper);
+  background: var(--paper);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.drawer .divider {
+  flex: none;
+  align-self: stretch;
+  width: 1px;
+  margin: 4px;
+  background: var(--paper-line);
+}
+
+.drawer-head .icon-button {
+  align-self: center;
+}
+
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px;
+}
+
+.journal-tab h3 {
+  margin: 10px 0 4px;
   font-size: 0.875rem;
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
-button:disabled,
-button[aria-disabled='true'] {
-  opacity: 0.5;
-  cursor: default;
+.journal-tab h3:first-child {
+  margin-top: 0;
 }
 
 .journal {
@@ -346,58 +467,388 @@ button[aria-disabled='true'] {
 
 .journal q {
   display: block;
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 button.link {
+  max-width: 100%;
   padding: 0;
   border: none;
+  border-radius: 0;
   background: none;
+  text-align: left;
   text-decoration: underline;
 }
 
-.log ol {
+.journal-tab .log {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.log li {
+.journal-tab .log li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px;
   margin-bottom: 4px;
 }
 
-.log .when {
+.journal-tab .log .when {
   font-family: var(--mono);
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 mark.drive {
-  background: none;
-  color: var(--accent);
-  font-weight: 600;
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--highlight);
+  color: var(--ink);
 }
 
-/* --- in the world view: notices, the special's confirm step, the inspect panel ------------ */
-.notice {
+/* --- the bottom: the charge card, the hand, the break alert, the timeline ------------------------ */
+.bottom {
   position: absolute;
-  transform: translate(-50%, -130%);
-  max-width: 260px;
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: rgb(0 0 0 / 0.8);
-  border: 1px solid var(--error);
-  color: var(--text);
+  z-index: 5;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
   pointer-events: none;
+}
+
+.hand-row {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+  height: 160px;
+  margin-right: var(--drawer-space, 0px);
+  padding: 0 8px 8px;
+}
+
+.bottom .timeline,
+.hand-row > .charge-card,
+.hand-row > .break-alert {
+  pointer-events: auto;
+}
+
+/* the charge card (06 §5) */
+.charge-card {
+  flex: none;
+  box-sizing: border-box;
+  width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+}
+
+.meter {
+  position: relative;
+  height: 12px;
+  border: 1px solid var(--ink-soft);
+  border-radius: var(--pill);
+  background: var(--paper);
+}
+
+.meter .fill {
+  height: 100%;
+  border-radius: var(--pill);
+  background: var(--charge);
+  transition: width 0.4s ease-out;
+}
+
+.meter .glow {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: var(--charge);
+  opacity: 0.35;
+  transition:
+    left 0.4s ease-out,
+    width 0.4s ease-out;
+}
+
+.meter .cost {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+
+.charge-card .powers {
+  display: flex;
+  gap: 6px;
+}
+
+.charge-card .power {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 6px;
+}
+
+.charge-card .why {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.charge-card .why:empty {
+  display: none;
+}
+
+@media (max-width: 1150px) {
+  .charge-card {
+    width: 168px;
+  }
+}
+
+/* the hand: cards in a fan (06 §4) */
+.hand {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  pointer-events: none;
+}
+
+.hand .cards {
+  position: absolute;
+  inset: 0 18px; /* room for the outer cards' turn */
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hand .cards li {
+  position: absolute;
+  bottom: 14px; /* the fan's lowest corner stays clear of the timeline */
+  width: 96px;
+  height: 134px;
+  transform-origin: 50% 130%;
+  transform: translateY(var(--drop)) rotate(var(--deg));
+  transition:
+    transform 0.15s ease-out,
+    left 0.2s ease-out;
+  pointer-events: auto;
+}
+
+.hand .cards li[data-lifted='true'] {
+  transform: translateY(-16px);
+}
+
+.hand .card {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: var(--card-radius);
+  background: none;
+  touch-action: none;
+}
+
+.hand .card[aria-pressed='true'] {
+  box-shadow: none;
+}
+
+.hand .lifted {
+  position: absolute;
+  z-index: 60;
+  bottom: 170px;
+  pointer-events: none;
+}
+
+.hand .piles {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 2px 10px;
+  border-radius: var(--pill);
+  background: var(--paper-glass);
+  border: 1px solid var(--paper-line);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+/* a card's face (M8.7 item 4) */
+.card-face {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  overflow: hidden;
+  color: var(--ink);
+  text-align: left;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--card-radius);
+}
+
+.card-face.hand {
+  width: 96px;
+  height: 134px;
+}
+
+.card-face.full {
+  width: 140px;
+  height: 196px;
+}
+
+.card-face[data-held='true'] {
+  border-color: var(--accent);
+  outline: 1.5px solid var(--accent);
+}
+
+.card-face .head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.card-face .name {
+  flex: 1;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.card-face.full .name {
+  font-size: 1rem;
+}
+
+.card-face .bound {
+  flex: 0 1 auto;
+  max-width: 50%;
+  padding: 0 6px;
+  font-size: 0.875rem;
+  border-radius: var(--pill);
+  background: var(--card-art);
+}
+
+.card-face .unique {
+  display: inline-grid;
+  color: var(--accent);
+}
+
+.card-face .art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 72px;
+  border-radius: 4px;
+  background: var(--card-art);
+}
+
+.card-face.hand .art {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}
+
+/* at a larger text size the art gives way to the text */
+.card-face.full .art {
+  flex: 0 1 72px;
+  min-height: 28px;
+}
+
+.card-face .text {
+  flex: none;
+  font-size: 0.875rem;
+}
+
+.card-face .foot {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.card-face .foot .on,
+.card-face .foot .lasting {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.card-face.hand .foot .lasting {
+  margin-left: auto;
+}
+
+/* the break alert (06 §6): the bar above the timeline, over the hand; not a modal */
+.break-alert {
+  position: absolute;
+  z-index: 70;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  background: var(--paper);
+  border-color: var(--error);
+}
+
+.break-alert h2,
+.break-alert h3 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.break-alert ul {
+  flex: 1;
+  min-width: 0;
+  max-height: 96px;
+  margin: 0;
+  padding-left: 16px;
+  overflow-y: auto;
+}
+
+/* --- in the world view: notices, the special's confirm step, the inspect panel ------------------ */
+.notices {
+  position: absolute;
+  z-index: 6;
+  top: calc(var(--top-h, 48px) + 8px);
+  left: 8px;
+  right: calc(var(--drawer-space, 0px) + 8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.notice {
+  max-width: 28em;
+  padding: 4px 12px;
+  border-radius: var(--pill);
+  background: var(--paper-glass);
+  border: 1px solid var(--error);
+  color: var(--ink);
 }
 
 .confirm-step {
   position: absolute;
-  transform: translate(-50%, 12px);
+  z-index: 7;
   width: 280px;
   padding: 8px 12px;
+  background: var(--paper);
   border: 1px solid var(--accent);
-  border-radius: 6px;
-  background: var(--panel);
+  border-radius: var(--radius);
 }
 
 .confirm-step p {
@@ -405,23 +856,25 @@ mark.drive {
 }
 
 .confirm-step .once {
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .inspect {
   position: absolute;
-  top: 48px;
+  z-index: 7;
+  top: calc(var(--top-h, 48px) + 8px);
   left: 8px;
+  box-sizing: border-box;
   width: 300px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
+  max-height: calc(100% - var(--top-h, 48px) - var(--timeline-h, 120px) - 176px);
+  overflow: auto;
+  padding: 10px 12px;
 }
 
 .inspect h2 {
@@ -429,60 +882,47 @@ mark.drive {
   font-size: 1rem;
 }
 
+.inspect p {
+  margin: 0 0 8px;
+}
+
 .inspect .found {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.inspect .found p {
+  margin: 0;
   color: var(--accent);
 }
 
-.world-view[data-held='true'] canvas {
-  cursor: crosshair;
-}
-
-/* --- the break alert (06 §6): a bar above the timeline, not a modal ------------------------- */
-.break-alert {
-  grid-area: alert;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  padding: 8px 12px;
-  background: #3b2a22;
-  border-top: 2px solid var(--error);
-}
-
-.break-alert h2 {
-  margin: 0;
-  font-size: 0.875rem;
-}
-
-.break-alert ul {
-  margin: 0;
-  padding-left: 16px;
-  flex: 1;
-  max-height: 96px;
-  overflow-y: auto;
-}
-
-/* --- timeline (06 §3): at least 120 px, full width ---------------------------------------- */
+/* --- the timeline (06 §3): full width, at least 120 px, nothing over it --------------------------- */
 .timeline {
-  grid-area: timeline;
   min-height: 120px;
   display: grid;
-  grid-template-rows: auto 1fr;
-  background: var(--panel);
-  border-top: 1px solid var(--line);
+  grid-template-columns: auto 1fr;
+  background: var(--paper-glass);
+  border-top: 1px solid var(--paper-line);
 }
 
+/* the play controls on the timeline's left (06 §1) */
 .timeline .controls {
   display: flex;
+  flex-wrap: wrap;
+  align-content: center;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px 0;
+  max-width: 150px;
+  padding: 6px 4px 6px 12px;
 }
 
 .timeline .speed {
   min-width: 48px;
   font-family: var(--mono);
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .timeline .tracks {
@@ -497,34 +937,30 @@ mark.drive {
 }
 
 .timeline .bar {
-  fill: #2f333c;
+  fill: var(--card-art);
 }
 
 .timeline .hour line {
-  stroke: var(--line);
+  stroke: var(--paper-line);
 }
 
 .timeline .hour text,
 .timeline .playhead text {
-  fill: var(--muted);
+  fill: var(--ink-soft);
   font-size: 0.875rem;
 }
 
 .timeline .rain {
-  fill: #6f9be0;
+  fill: #66a7b2;
 }
 
 .timeline .dot {
-  fill: var(--accent);
-}
-
-.timeline .strike {
-  fill: #fff27a;
+  fill: var(--ink);
 }
 
 .timeline .changed {
   fill: none;
-  stroke: var(--text);
+  stroke: var(--ink);
 }
 
 .timeline .pin {
@@ -538,12 +974,12 @@ mark.drive {
 }
 
 .timeline .pin .frame {
-  fill: var(--bg);
-  stroke: var(--text);
+  fill: var(--paper);
+  stroke: var(--ink);
 }
 
 .timeline .pin .body {
-  fill: #3a4a6a;
+  fill: var(--ink-soft);
 }
 
 .timeline .pin.hollow .frame {
@@ -551,13 +987,13 @@ mark.drive {
 }
 
 .timeline .pin:focus-visible .frame {
-  stroke: var(--accent);
+  stroke: var(--focus);
   stroke-width: 2;
 }
 
 .timeline .pin .star {
-  fill: var(--accent);
-  stroke: var(--bg);
+  fill: var(--charge);
+  stroke: var(--ink);
   stroke-width: 0.5;
 }
 
@@ -566,24 +1002,30 @@ mark.drive {
 }
 
 .timeline .pin .withdraw path {
-  stroke: var(--text);
+  stroke: var(--paper);
   stroke-width: 1.5;
 }
 
 .timeline .pin .why {
   font-size: 0.875rem;
-  fill: var(--text);
+  fill: var(--ink);
   paint-order: stroke;
-  stroke: var(--bg);
+  stroke: var(--paper);
   stroke-width: 3;
 }
 
+.timeline .pin text {
+  fill: var(--ink);
+  font-size: 0.875rem;
+  text-anchor: middle;
+}
+
 .timeline .presence {
-  fill: #9be08a;
+  fill: #8db065;
 }
 
 .timeline .edge {
-  stroke: var(--muted);
+  stroke: var(--ink-soft);
 }
 
 .timeline .pulse {
@@ -592,7 +1034,7 @@ mark.drive {
 
 .timeline .dot.gone {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--ink);
 }
 
 .timeline .arrive {
@@ -600,6 +1042,7 @@ mark.drive {
 }
 
 .timeline .ripple {
+  fill: var(--accent);
   animation: pulse 0.5s ease-in-out infinite alternate;
 }
 
@@ -608,16 +1051,10 @@ mark.drive {
   right: 2px;
   padding: 1px 6px;
   font-size: 0.875rem;
-  color: var(--text);
-  background: repeating-linear-gradient(0deg, #3a4a6a 0 4px, #2f3b55 4px 6px);
-  border: 1px solid var(--muted);
+  color: var(--ink);
+  background: repeating-linear-gradient(0deg, var(--paper) 0 4px, var(--card-art) 4px 6px);
+  border: 1px solid var(--ink-soft);
   border-radius: 4px;
-  opacity: 0.6;
-}
-
-.timeline .ahead:hover,
-.timeline .ahead:focus-within {
-  opacity: 1;
 }
 
 .timeline .ahead .list {
@@ -629,9 +1066,9 @@ mark.drive {
   margin: 0;
   padding: 6px 10px;
   list-style: none;
-  background: rgb(52 57 68 / 0.97);
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  background: var(--paper);
+  border: 1px solid var(--paper-line);
+  border-radius: var(--radius);
 }
 
 .timeline .ahead:hover .list,
@@ -646,12 +1083,6 @@ mark.drive {
   align-items: center;
 }
 
-.timeline .pin text {
-  fill: var(--text);
-  font-size: 0.875rem;
-  text-anchor: middle;
-}
-
 .timeline .stream {
   stroke: var(--accent);
   stroke-width: 2;
@@ -659,22 +1090,22 @@ mark.drive {
 }
 
 .timeline .day line {
-  stroke: var(--muted);
+  stroke: var(--ink-soft);
   stroke-width: 1;
 }
 
 .timeline .day text {
-  fill: var(--muted);
+  fill: var(--ink-soft);
   font-size: 0.75rem;
 }
 
 .timeline .playhead line {
-  stroke: var(--text);
+  stroke: var(--accent);
   stroke-width: 2;
 }
 
 .timeline .playhead circle {
-  fill: var(--text);
+  fill: var(--accent);
 }
 
 @keyframes pulse {
@@ -686,7 +1117,7 @@ mark.drive {
   }
 }
 
-/* --- the chapter's flow (M7): teaser, hints, strike, end screen, locked thread, settings --------- */
+/* --- the chapter's flow (M7): teaser, hints, strike, end screen, locked thread ------------------- */
 .teaser {
   position: absolute;
   inset: 0;
@@ -695,8 +1126,8 @@ mark.drive {
   align-items: center;
   justify-content: flex-start;
   gap: 10px;
-  padding: 40px 32px;
-  background: linear-gradient(to bottom, rgb(20 22 27 / 0.85), transparent 45%);
+  padding: calc(var(--top-h, 48px) + 24px) 32px 40px;
+  background: linear-gradient(to bottom, rgb(248 243 232 / 0.9), transparent 45%);
   pointer-events: none;
 }
 
@@ -709,9 +1140,6 @@ mark.drive {
 
 .teaser .skip {
   pointer-events: auto;
-  color: var(--muted);
-  background: none;
-  border: none;
 }
 
 .teaser .preparing {
@@ -723,12 +1151,17 @@ mark.drive {
 
 .teaser .notice-line {
   margin: 0;
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
-.shell[data-phase='teaser'] :is(.side, .hand, .timeline),
-.shell[data-phase='preparing'] :is(.side, .hand, .timeline) {
+.shell[data-phase='teaser'] :is(.bottom, .drawer),
+.shell[data-phase='preparing'] :is(.bottom, .drawer) {
   opacity: 0.35;
+  pointer-events: none;
+}
+
+.shell[data-phase='teaser'] .bottom *,
+.shell[data-phase='preparing'] .bottom * {
   pointer-events: none;
 }
 
@@ -740,11 +1173,10 @@ mark.drive {
   align-items: center;
   max-width: 28em;
   padding: 6px 6px 6px 12px;
-  color: var(--text);
-  background: rgb(52 57 68 / 0.96);
+  color: var(--ink);
+  background: var(--paper);
   border: 1px solid var(--accent);
-  border-radius: 6px;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 0.4);
+  border-radius: var(--radius);
   pointer-events: none; /* never blocks input (06 §7) */
 }
 
@@ -760,14 +1192,17 @@ mark.drive {
 
 @keyframes hint-pulse {
   from {
-    box-shadow: 0 0 0 0 rgb(255 210 120 / 0);
+    box-shadow: 0 0 0 0 rgb(181 67 47 / 0);
   }
   to {
-    box-shadow: 0 0 0 4px rgb(255 210 120 / 0.55);
+    box-shadow: 0 0 0 4px rgb(181 67 47 / 0.45);
   }
 }
 
 .timeline .strike {
+  fill: var(--charge);
+  stroke: var(--ink);
+  stroke-width: 1;
   transform-box: fill-box;
   transform-origin: 50% 100%;
   animation: strike-land 0.7s cubic-bezier(0.3, 1.6, 0.6, 1);
@@ -794,10 +1229,10 @@ mark.drive {
   height: 20px;
   margin-bottom: 4px;
   padding: 0 6px;
-  color: var(--muted);
-  background: repeating-linear-gradient(-45deg, #2a2d34 0 6px, #30343c 6px 12px);
-  border-radius: 3px;
-  opacity: 0.7;
+  color: var(--ink-soft);
+  background: repeating-linear-gradient(-45deg, var(--paper) 0 6px, var(--card-art) 6px 12px);
+  border: 1px solid var(--paper-line);
+  border-radius: 4px;
 }
 
 .locked-thread .tip {
@@ -806,11 +1241,10 @@ mark.drive {
   left: 0;
   display: none;
   max-width: 32em;
-  padding: 6px 10px;
-  color: var(--text);
-  background: rgb(52 57 68 / 0.97);
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  padding: 4px 8px;
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 6px;
 }
 
 .locked-thread:hover .tip,
@@ -821,15 +1255,14 @@ mark.drive {
 .end-screen {
   position: fixed;
   z-index: 25;
-  top: 72px;
+  top: calc(var(--top-h, 48px) + 24px);
   left: 50%;
   width: min(36em, 80vw);
   transform: translateX(-50%);
   padding: 20px 24px;
-  background: rgb(38 41 48 / 0.96);
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.5);
+  background: var(--paper);
+  border: 1px solid var(--paper-line);
+  border-radius: var(--radius);
 }
 
 .end-screen h2 {
@@ -838,61 +1271,53 @@ mark.drive {
 }
 
 .end-screen .buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
   margin-top: 16px;
 }
 
 .end-screen a.button {
-  padding: 4px 10px;
-  color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  padding: 4px 12px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--paper-line);
+  border-radius: var(--pill);
 }
 
-.settings-wrap {
-  position: relative;
-}
-
-.settings {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 6px);
-  right: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 18em;
-  padding: 12px;
-  background: rgb(38 41 48 / 0.97);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-
-.settings fieldset {
-  display: flex;
-  gap: 6px;
+/* --- the telemetry notice and the crash screen (M8) ---------------------------------------------- */
+.telemetry-notice {
+  position: fixed;
+  z-index: 15;
+  left: 50%;
+  top: calc(var(--top-h, 48px) + 8px);
+  transform: translateX(-50%);
   margin: 0;
-  padding: 0;
-  border: none;
+  padding: 6px 12px;
+  background: var(--paper);
+  border: 1px solid var(--paper-line);
+  border-radius: var(--radius);
 }
 
-.settings legend {
-  margin-bottom: 4px;
+.crash {
+  max-width: 640px;
+  margin: 10vh auto;
+  padding: 24px;
+  background: var(--paper);
+  border: 1px solid var(--paper-line);
+  border-radius: var(--radius);
 }
 
-.settings label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
+.crash h1 {
+  margin-top: 0;
+  font-size: 1.25rem;
 }
 
-.settings [aria-pressed='true'] {
-  border-color: var(--accent);
+.crash textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 12px;
+  font: 0.875rem/1.4 var(--mono);
 }
 
-/* reduced motion: the setting, or the system when it says so (06 §8) */
+/* --- reduced motion: the setting, or the system when it says so (06 §8) ------------------------- */
 html[data-motion='reduce']
   :is(
     .timeline .stream,
@@ -901,51 +1326,29 @@ html[data-motion='reduce']
     .timeline .ripple,
     .timeline .fly-home,
     .timeline .strike,
-    .card[data-arrived='true'],
     [data-pulse='true'],
     .teaser .preparing
   ) {
   animation: none;
 }
 
-html[data-motion='reduce'] :is(.timeline .pin, .meter .fill, .meter .glow) {
+html[data-motion='reduce'] :is(.timeline .pin, .meter .fill, .meter .glow, .hand .cards li) {
   transition: none;
 }
 
 html[data-motion='reduce'] [data-pulse='true'] {
-  outline: 3px solid rgb(255 210 120 / 0.8);
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 
-/* --- the debug panel (06 §10; ?debug=1, the backquote, the debug mode ?dev=1) ------------------ */
+/* --- the debug tabs (06 §10): the paper tokens, monospace data at 13 px ------------------------- */
 .debug {
-  position: fixed;
-  top: 48px;
-  right: 8px;
-  width: min(520px, 42vw);
-  max-height: calc(100vh - 240px);
-  overflow: auto;
-  padding: 6px 10px;
-  background: rgb(38 41 48 / 0.96);
-  border: 1px solid var(--line);
-  font: 12px/1.4 var(--mono);
-  z-index: 20;
+  font: 13px/1.4 var(--mono);
 }
 
-.debug .tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin-bottom: 6px;
-}
-
-.debug .tabs button {
-  padding: 2px 6px;
-  font-size: 12px;
-}
-
-.debug .tabs button[aria-selected='true'] {
-  color: var(--bg);
-  background: var(--accent);
+.debug button {
+  padding: 2px 8px;
+  border-radius: 6px;
 }
 
 .debug .controls {
@@ -964,20 +1367,17 @@ html[data-motion='reduce'] [data-pulse='true'] {
   width: 150px;
   font: inherit;
   color: var(--accent);
-  background: var(--bg);
-  border: 1px solid var(--line);
 }
 
 .debug textarea {
+  box-sizing: border-box;
   width: 100%;
   font: inherit;
-  color: var(--text);
-  background: var(--bg);
 }
 
 .debug h3 {
   margin: 10px 0 4px;
-  font-size: 0.75rem;
+  font-size: 13px;
   color: var(--accent);
 }
 
@@ -987,7 +1387,7 @@ html[data-motion='reduce'] [data-pulse='true'] {
   max-height: 180px;
   overflow: auto;
   white-space: pre;
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .debug .raw {
@@ -1012,7 +1412,7 @@ html[data-motion='reduce'] [data-pulse='true'] {
 .debug small,
 .debug .small,
 .debug .fogged {
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .debug .value {
@@ -1038,15 +1438,16 @@ html[data-motion='reduce'] [data-pulse='true'] {
 .debug .link {
   padding: 0;
   border: 0;
+  border-radius: 0;
   background: none;
   font: inherit;
   text-align: left;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .debug .spark {
   margin: 4px 0;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .debug .numbers {
@@ -1058,38 +1459,4 @@ html[data-motion='reduce'] [data-pulse='true'] {
 
 .debug .numbers dd {
   margin: 0;
-}
-
-/* --- the telemetry notice and the crash screen (M8) ---------------------------------------- */
-.telemetry-notice {
-  position: fixed;
-  left: 50%;
-  bottom: 140px;
-  transform: translateX(-50%);
-  margin: 0;
-  padding: 6px 12px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  z-index: 15;
-}
-
-.crash {
-  max-width: 640px;
-  margin: 10vh auto;
-  padding: 24px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-}
-
-.crash h1 {
-  margin-top: 0;
-  font-size: 1.25rem;
-}
-
-.crash textarea {
-  width: 100%;
-  margin-top: 12px;
-  font: 0.875rem/1.4 var(--mono);
-  color: var(--text);
-  background: var(--bg);
 }

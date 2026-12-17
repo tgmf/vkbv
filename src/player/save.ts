@@ -16,6 +16,7 @@ export interface Settings {
   assist: boolean;
   volume: number; // 0..100, unused until M9
   telemetry: boolean; // the remote sink's off switch (07 §6); absent in saves before M8: on
+  journalPinned: boolean; // the journal drawer kept open (06 §8, M8.7); absent in saves before M8.7: off
 }
 
 export interface SaveStorage {
@@ -125,6 +126,7 @@ const SettingsSchema = z.strictObject({
   assist: z.boolean(),
   volume: int.min(0).max(100),
   telemetry: z.boolean().default(true),
+  journalPinned: z.boolean().default(false),
 });
 
 const SaveSchema = z.strictObject({

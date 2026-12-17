@@ -513,11 +513,11 @@ export function createGrayboxRenderer(c: Content, opts: GrayboxOptions): SceneRe
     const revealed = view.revealed;
     const seen = new Set(view.frame.lanterns.flatMap((l) => l.seen));
 
-    // follow
+    // follow, in the middle of the part of the canvas the drawer leaves free (M8.7)
     const followed = view.lanterns.find((l) => l.cat === view.follow);
     if (followed) {
       const k = Math.min(1, dtMs / 250);
-      target.x = lerp(target.x, followed.pos[0], k);
+      target.x = lerp(target.x, followed.pos[0] + (view.inset / 2) * wpp(), k);
       target.z = lerp(target.z, followed.pos[1], k);
     }
     placeCamera();

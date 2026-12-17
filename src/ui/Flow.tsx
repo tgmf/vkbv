@@ -50,7 +50,7 @@ function anchorOf(game: Game, id: HintId): string {
     scroll: 'timeline',
     boat_gone: 'timeline',
     power: `power-${lure}`,
-    notready: 'journal-hooks',
+    notready: 'journal-open',
     morning: 'timeline',
     others: 'hand',
     gaze: `power-${gaze}`,
@@ -63,9 +63,10 @@ const GAP = 10;
 
 /**
  * The hint showing now, one short line near its subject. It takes no input but its own dismiss button,
- * so it never blocks the game (06 §7).
+ * so it never blocks the game (06 §7). M8.7: it stays in the free width (left of the open drawer),
+ * under the top pills and above the hand and the timeline (docs/questions.md M8.7-3).
  */
-export function HintLine(props: { game: Game; text: Text }) {
+export function HintLine(props: { game: Game; text: Text; inset: () => number }) {
   const [box, setBox] = createSignal<{ left: number; top: number } | null>(null);
   let el: HTMLDivElement | undefined;
   const id = () => props.game.ui.hint;
@@ -76,15 +77,24 @@ export function HintLine(props: { game: Game; text: Text }) {
     const a = anchor.getBoundingClientRect();
     const w = el.offsetWidth;
     const hgt = el.offsetHeight;
-    const left = Math.max(GAP, Math.min(innerWidth - w - GAP, a.left + a.width / 2 - w / 2));
+    const right = innerWidth - props.inset() - GAP;
+    const left = Math.max(GAP, Math.min(right - w, a.left + a.width / 2 - w / 2));
+    // the band it may use: under the pills, above the hand row and the timeline
+    const ceiling =
+      Math.max(
+        0,
+        ...[...document.querySelectorAll('.pill')].map((p) => p.getBoundingClientRect().bottom),
+      ) + GAP;
+    const floor =
+      (document.querySelector('.bottom')?.getBoundingClientRect().top ?? innerHeight) - GAP;
     // inside a large subject (the world view), at its top; otherwise above it, or below if no room
-    const top =
+    const want =
       a.height > innerHeight / 3
         ? a.top + GAP
-        : a.top - hgt - GAP > 0
+        : a.top - hgt - GAP > ceiling
           ? a.top - hgt - GAP
           : a.bottom + GAP;
-    setBox({ left, top });
+    setBox({ left, top: Math.max(ceiling, Math.min(floor - hgt, want)) });
   };
   onSettled(() => {
     const timer = setInterval(place, 250); // subjects move (the hand fills, the bar rescales)

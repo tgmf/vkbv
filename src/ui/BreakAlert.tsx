@@ -5,6 +5,7 @@
 // M8: with assist mode on, forming stories the edit would disrupt, under their own heading (06 §2).
 import { For, Show } from 'solid-js';
 import type { WatchedFact } from '../bridge/protocol';
+import { Clip } from './Clip';
 import { clockText } from './clock';
 import type { Game } from './game';
 
@@ -32,10 +33,16 @@ export function BreakAlert(props: { game: Game; text: Text }) {
   return (
     <Show when={notice()}>
       {(n) => (
-        <section class="break-alert" data-testid="break-alert" aria-live="polite">
+        <section class="break-alert panel" data-testid="break-alert" aria-live="polite">
           <h2>{props.text('ui.alert.title')}</h2>
           <ul>
-            <For each={n().breaks}>{(f) => <li data-testid="break">{what(f)}</li>}</For>
+            <For each={n().breaks}>
+              {(f) => (
+                <li data-testid="break">
+                  <Clip text={what(f)} lines={2} />
+                </li>
+              )}
+            </For>
           </ul>
           <Show when={disrupted().length > 0}>
             <h3>{props.text('ui.alert.stories')}</h3>
@@ -43,12 +50,16 @@ export function BreakAlert(props: { game: Game; text: Text }) {
               <For each={disrupted()}>
                 {(d) => (
                   <li data-testid="disrupted" data-storylet={d.storylet}>
-                    {d.cat === null
-                      ? props.text('ui.alert.storyAt', { time: clockText(c(), d.tick) })
-                      : props.text('ui.alert.story', {
-                          name: catName(d.cat),
-                          time: clockText(c(), d.tick),
-                        })}
+                    <Clip
+                      text={
+                        d.cat === null
+                          ? props.text('ui.alert.storyAt', { time: clockText(c(), d.tick) })
+                          : props.text('ui.alert.story', {
+                              name: catName(d.cat),
+                              time: clockText(c(), d.tick),
+                            })
+                      }
+                    />
                   </li>
                 )}
               </For>
