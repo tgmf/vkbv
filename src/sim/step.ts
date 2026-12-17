@@ -89,7 +89,8 @@ export function step(
   try {
     pinsAndEffects(ctx); // 1
     weather(ctx); // 2
-    for (const def of c.cats) if (isLive(ctx, def.id)) body(ctx, def.id); // 3
+    // 3; a cat that left is never stepped again (03 §9.3)
+    for (const def of c.cats) if (isLive(ctx, def.id) && !catState(ctx, def.id).gone) body(ctx, def.id);
     storyletsPhase(ctx); // 4
     siftingPhase(ctx); // 5
     decisionsPhase(ctx); // 6
@@ -213,6 +214,7 @@ function decisionsPhase(ctx: Ctx): void {
     const id = def.id;
     if (!isLive(ctx, id) || ctx.dwell?.includes(id)) continue; // a placed cat dwells (03 §15.1)
     const cs = catState(ctx, id);
+    if (cs.gone) continue; // it left: it decides nothing (03 §9.3)
     if (cs.control !== 'free' || cs.interrupt || !('at' in cs.pos) || busy.includes(id)) continue;
     const was = need(ctx.prev.cats, id, 'cat');
     const ended = ctx.events.some(
@@ -254,8 +256,8 @@ function perception(ctx: Ctx): void {
   const { c, s } = ctx;
   const heardEvents = (): Heard[] =>
     ctx.events.filter((e): e is Heard => e.type === 'emit' || e.type === 'voice');
-  // Fogged cats perceive only through the fog (decisions.md, M2).
-  const perceivers = c.cats.filter((def) => isLive(ctx, def.id));
+  // Fogged cats perceive only through the fog (decisions.md, M2); a cat that left perceives nothing.
+  const perceivers = c.cats.filter((def) => isLive(ctx, def.id) && !catState(ctx, def.id).gone);
 
   // Each cat follows at most `voices` sound events per tick: the nearest ones, ties by emission order.
   const sounds = heardEvents();

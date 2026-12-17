@@ -149,6 +149,8 @@ export const Effect = z.union([
   }),
   obj({ startActivity: z.tuple([who, id]), ...mods }),
   obj({ stop: who, ...mods }),
+  // the cat leaves the scenario for good (03 §9.3, Q-1216-6)
+  obj({ leave: who, ...mods }),
   obj({ interrupt: z.tuple([who, id, int]), ...mods }),
   obj({
     emit: id,

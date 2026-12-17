@@ -35,17 +35,23 @@ export function readGauge(ctx: Ctx, scope: Scope, ref: string, fallbackCat?: Cat
   return id ? gaugeOf(ctx, id, dot < 0 ? ref : ref.slice(dot + 1)) : 0;
 }
 
+/** A cat's state, unless it left (`leave`: it stands nowhere, 03 §9.3). */
+const present = (ctx: Ctx, id: CatId | null): CatState | null => {
+  const cs = id === null ? null : need(ctx.s.cats, id, 'cat');
+  return cs && !cs.gone ? cs : null;
+};
+
 /** The place a reference stands at: a cat's place, or the place itself. */
 export function placeOf(ctx: Ctx, scope: Scope, ref: string): NodeId | null {
   if (ctx.c.node[ref]) return ref;
-  const id = cat(ctx, scope, ref);
-  return id ? catNode(need(ctx.s.cats, id, 'cat')) : null;
+  const cs = present(ctx, cat(ctx, scope, ref));
+  return cs ? catNode(cs) : null;
 }
 
 export function posOf(ctx: Ctx, scope: Scope, ref: string): Pos | null {
   if (ctx.c.node[ref]) return nodePos(ctx.c, ref);
-  const id = cat(ctx, scope, ref);
-  return id ? catPos(ctx.c, need(ctx.s.cats, id, 'cat')) : null;
+  const cs = present(ctx, cat(ctx, scope, ref));
+  return cs ? catPos(ctx.c, cs) : null;
 }
 
 export const flagKey = (name: string, node: NodeId | null): string =>
@@ -215,6 +221,7 @@ function positions(ctx: Ctx, fog: FogReader, scope: Scope, ref: string): [Pos, n
   }
   const out: [Pos, number][] = [];
   for (const x of chain) {
+    if (x.cat.gone) continue;
     const p = catPos(ctx.c, x.cat);
     const seen = out.find(([q]) => q[0] === p[0] && q[1] === p[1]);
     if (seen) seen[1] += x.p;
@@ -256,6 +263,7 @@ function countCatsChance(
 ): number {
   const { tag, notTag, except = [] } = cond.countCats;
   const matches = (cs: CatState) => {
+    if (cs.gone) return false;
     const tags = need(ctx.c.node, catNode(cs), 'place').tags;
     return (
       (tag === undefined || tags.includes(tag)) && (notTag === undefined || !tags.includes(notTag))
@@ -320,8 +328,9 @@ function leaf(ctx: Ctx, cond: Leaf, scope: Scope): boolean {
     const { tag, notTag, except = [] } = cond.countCats;
     let n = 0;
     for (const def of c.cats) {
-      if (except.includes(def.id)) continue;
-      const tags = need(c.node, catNode(need(s.cats, def.id, 'cat')), 'place').tags;
+      const cs = need(s.cats, def.id, 'cat');
+      if (except.includes(def.id) || cs.gone) continue;
+      const tags = need(c.node, catNode(cs), 'place').tags;
       if (
         (tag === undefined || tags.includes(tag)) &&
         (notTag === undefined || !tags.includes(notTag))
@@ -346,9 +355,9 @@ function leaf(ctx: Ctx, cond: Leaf, scope: Scope): boolean {
     return id !== null && need(s.cats, id, 'cat').activity === cond.is;
   }
   if ('at' in cond) {
-    const id = cat(ctx, scope, cond.at);
-    if (id === null) return false;
-    const node = need(c.node, catNode(need(s.cats, id, 'cat')), 'place');
+    const cs = present(ctx, cat(ctx, scope, cond.at));
+    if (cs === null) return false;
+    const node = need(c.node, catNode(cs), 'place');
     // QUESTION(M1-1): a place's tags here are its own tags only; place selectors (03 §8.2) also
     // count the tags of objects standing there. See docs/questions.md.
     return (

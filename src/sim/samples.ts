@@ -69,6 +69,7 @@ export function traceOf(
       if (!fcat) return [];
       const mass: Record<number, number> = {};
       for (const e of fcat.chain) {
+        if (e.s.gone) continue; // a cat that left shows nowhere (03 §9.3)
         const cs = standIn(setup, id, e.s, fcat.mean);
         const k = ghostKey({
           node: catNode(cs),

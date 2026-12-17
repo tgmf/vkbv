@@ -52,6 +52,7 @@
   "ui.fizzle.noBranch": "it does nothing on that target",
   "ui.fizzle.wrongCat": "it is for another cat",
   "ui.fizzle.hidden": "the thing was not there",
+  "ui.fizzle.gone": "that cat had left",
   "ui.pin.label": "{name} on {target} at {time}",
   "ui.pin.unique": "One of a kind",
   "ui.ahead.count": "{n} waiting",

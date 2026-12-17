@@ -10,7 +10,7 @@ import { activate } from './storylets';
 import type { CatId, Ctx, NodeId, Pin, RunningEffect } from './types';
 import { catScope, isLive, need } from './types';
 
-type Reason = 'noBranch' | 'wrongCat' | 'hidden';
+type Reason = 'noBranch' | 'wrongCat' | 'hidden' | 'gone';
 
 /** The primitives a pin would run, or why it cannot fire now (03 §11). */
 function resolve(
@@ -26,6 +26,7 @@ function resolve(
     if (!card.on.cat) return 'noBranch';
     if (card.bound !== null && card.bound !== tg.cat) return 'wrongCat';
     if (!ctx.s.cats[tg.cat]) return 'noBranch';
+    if (catState(ctx, tg.cat).gone) return 'gone'; // it left for good (03 §9.3)
     return { prims: card.on.cat, node: catNode(catState(ctx, tg.cat)), cat: tg.cat };
   }
   if ('place' in tg)

@@ -96,6 +96,17 @@ function apply(ctx: Ctx, e: Effect, scope: Scope): void {
       startActivity(ctx, id, e.startActivity[1], 'storylet');
   } else if ('stop' in e) {
     for (const id of targets(ctx, scope, e.stop, e)) stopCat(catState(ctx, id));
+  } else if ('leave' in e) {
+    // for good (03 §9.3): its route, activity, interrupt and running mods cleared; from the next tick
+    // it is not stepped, perceived or bound, and pins on it fizzle `gone`
+    for (const id of targets(ctx, scope, e.leave, e)) {
+      const cs = catState(ctx, id);
+      stopCat(cs);
+      cs.interrupt = null;
+      cs.forcedLeft = 0;
+      cs.mods = [];
+      cs.gone = true;
+    }
   } else if ('interrupt' in e) {
     const [who, action, ticks] = e.interrupt;
     for (const id of targets(ctx, scope, who, e))

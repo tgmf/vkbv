@@ -59,6 +59,7 @@ export interface CatState {
   knowsClosed: EdgeId[]; // sorted
   heard: string[]; // sorted event names
   voiceAt: Record<string, number>; // last tick each hook voiced
+  gone: boolean; // left the scenario for good (`leave`, 03 §9.3)
 }
 
 export interface Flag {
@@ -120,7 +121,7 @@ export interface SimState {
 // --- events (03 §6) -----------------------------------------------------------------------------
 export type SimEvent = { tick: number } & (
   | { type: 'pinFired'; pin: PinId; special: boolean; card: CardId | null }
-  | { type: 'fizzle'; pin: PinId; reason: 'noBranch' | 'wrongCat' | 'hidden' }
+  | { type: 'fizzle'; pin: PinId; reason: 'noBranch' | 'wrongCat' | 'hidden' | 'gone' }
   | {
       type: 'emit';
       name: string;

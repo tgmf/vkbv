@@ -392,27 +392,25 @@ export function advance(
     for (const id of live)
       if (id !== P) {
         const cs = need(sim.cats, id, 'cat');
-        const seen = perceives(
-          c,
-          sim,
-          P,
-          { pos: catPos(c, cs), node: catNode(cs), radiusM: null },
-          'sight',
-        );
+        const seen =
+          !cs.gone && // a cat that left is never seen (03 §9.3)
+          perceives(c, sim, P, { pos: catPos(c, cs), node: catNode(cs), radiusM: null }, 'sight');
         unseen[id] = seen ? 0 : (unseen[id] ?? 0) + 1;
       }
     for (const def of c.cats) {
       const id = def.id;
       if (live.includes(id) || !fog.cases.some((fc) => fc.cats[id])) continue;
       const states = fogStates(setup, fog, id);
-      const sees = states.filter((x) =>
-        perceives(
-          c,
-          sim,
-          P,
-          { pos: catPos(c, x.cat), node: catNode(x.cat), radiusM: null },
-          'sight',
-        ),
+      const sees = states.filter(
+        (x) =>
+          !x.cat.gone &&
+          perceives(
+            c,
+            sim,
+            P,
+            { pos: catPos(c, x.cat), node: catNode(x.cat), radiusM: null },
+            'sight',
+          ),
       );
       const q = sees.reduce((a, x) => a + x.p, 0);
       const force = forced.find((x) => x.P === P && x.seen.cat === id);
@@ -603,4 +601,3 @@ const fogRuns = (sim: SimState, held: readonly string[], id: string): boolean =>
 /** Storylets in file order. */
 const inStorylets = (setup: FogSetup, ids: readonly string[]): string[] =>
   setup.c.storylets.map((s) => s.id).filter((id) => ids.includes(id));
-

@@ -130,7 +130,7 @@ export function presence(
 }
 
 /** Why a pin fizzled (03 §11), read from the pin and the content. */
-export type FizzleReason = 'noBranch' | 'wrongCat' | 'hidden';
+export type FizzleReason = 'noBranch' | 'wrongCat' | 'hidden' | 'gone';
 
 /** How a pin on the timeline fired (06 §3): hollow, half-filled or full. */
 export interface PinStatus {
@@ -141,13 +141,20 @@ export interface PinStatus {
   firesAt: number | null;
 }
 
-/** Why a pin would fizzle (03 §11), the same checks in the same order as the simulation's. */
-function reasonOf(c: Content, pin: Pin): FizzleReason {
+/**
+ * Why a pin would fizzle (03 §11), the same checks in the same order as the simulation's; a cat that
+ * has left (`leave`, 03 §9.3) is in no frame from then on.
+ */
+function reasonOf(view: PlayerView, c: Content, pin: Pin): FizzleReason {
   if (pin.kind === 'power') return 'noBranch';
   const card = c.card[pin.card];
   const tg = pin.target;
-  if ('cat' in tg)
-    return card?.on.cat && card.bound !== null && card.bound !== tg.cat ? 'wrongCat' : 'noBranch';
+  if ('cat' in tg) {
+    if (!card?.on.cat) return 'noBranch';
+    if (card.bound !== null && card.bound !== tg.cat) return 'wrongCat';
+    const f = view.frames[pin.tick];
+    return f && !(tg.cat in f.cats) ? 'gone' : 'noBranch';
+  }
   if ('place' in tg) return 'noBranch';
   return c.object[tg.object]?.visibleWhen ? 'hidden' : 'noBranch';
 }
@@ -166,7 +173,7 @@ export function pinStatus(view: PlayerView, c: Content, pin: Pin): PinStatus {
       break;
     }
   }
-  return { fizzled, reason: fizzled ? reasonOf(c, pin) : null, firesAt };
+  return { fizzled, reason: fizzled ? reasonOf(view, c, pin) : null, firesAt };
 }
 
 /** The cards in the hand, in content order (06 §4; 1 to 9 hold the nth, 06 §8). */

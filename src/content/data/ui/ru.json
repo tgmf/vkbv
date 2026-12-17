@@ -52,6 +52,7 @@
   "ui.fizzle.noBranch": "на эту цель она не действует",
   "ui.fizzle.wrongCat": "она для другого кота",
   "ui.fizzle.hidden": "вещи там не было",
+  "ui.fizzle.gone": "этот кот уже ушёл",
   "ui.pin.label": "{name}: {target}, {time}",
   "ui.pin.unique": "Единственная в своём роде",
   "ui.ahead.count": "ждут: {n}",

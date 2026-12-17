@@ -42,20 +42,23 @@ export function bindRoles(ctx: Ctx, def: StoryletDef): Record<string, CatId[]> |
   const bound = (id: CatId) => Object.values(roles).some((list) => list.includes(id));
   for (const [name, spec] of Object.entries(def.roles)) {
     if ('cat' in spec) {
-      if (!ctx.s.cats[spec.cat]) return null;
+      // a cat that left takes no new role (03 §9.3)
+      if (!ctx.s.cats[spec.cat] || catState(ctx, spec.cat).gone) return null;
       roles[name] = [spec.cat];
     } else if ('roleTag' in spec) {
-      const all = c.cats.filter((x) => (x.roles ?? []).includes(spec.roleTag)).map((x) => x.id);
+      const all = c.cats
+        .filter((x) => (x.roles ?? []).includes(spec.roleTag) && !catState(ctx, x.id).gone)
+        .map((x) => x.id);
       const list = spec.bind === 'all' ? all : all.slice(0, 1);
       if (list.length === 0) return null;
       roles[name] = list;
     } else {
       const anchorCat = cat(ctx, { roles }, spec.nearCat);
       let best: CatId | null = null;
-      if (anchorCat) {
+      if (anchorCat && !catState(ctx, anchorCat).gone) {
         const at = catPos(c, catState(ctx, anchorCat));
         for (const x of c.cats) {
-          if (x.id === anchorCat || bound(x.id)) continue;
+          if (x.id === anchorCat || bound(x.id) || catState(ctx, x.id).gone) continue;
           const p = catPos(c, catState(ctx, x.id));
           if (!within(at, p, spec.m)) continue;
           if (best === null || dist2(at, p) < dist2(at, catPos(c, catState(ctx, best))))

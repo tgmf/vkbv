@@ -19,11 +19,19 @@ import { need, newDecisionMemo } from './types';
 const ghostKey = (g: Ghost): string =>
   `${g.node}|${g.pos[0]}|${g.pos[1]}|${g.activity}|${g.interrupt ?? ''}`;
 
-/** A fogged cat's ghosts: its states over the cases grouped by what shows, summing to 1 000 000. */
+/**
+ * A fogged cat's ghosts: its states over the cases grouped by what shows, summing to 1 000 000 less
+ * the mass that has left (`leave`, 03 §9.3), which shows nowhere.
+ */
 function fogGhosts(setup: FogSetup, fog: Fog, id: CatId): Ghost[] {
   const { c } = setup;
   const byKey: Record<string, Ghost> = {};
+  let left = 0;
   for (const x of fogStates(setup, fog, id)) {
+    if (x.s.gone) {
+      left += x.p;
+      continue;
+    }
     const g: Ghost = {
       node: catNode(x.cat),
       pos: catPos(c, x.cat),
@@ -41,7 +49,7 @@ function fogGhosts(setup: FogSetup, fog: Fog, id: CatId): Ghost[] {
     .sort(([ka, a], [kb, b]) => b.p - a.p || (ka < kb ? -1 : ka > kb ? 1 : 0))
     .map(([, g]) => g);
   const first = out[0];
-  if (first) first.p += PPM - out.reduce((a, g) => a + g.p, 0);
+  if (first) first.p += PPM - left - out.reduce((a, g) => a + g.p, 0);
   return out;
 }
 
@@ -153,6 +161,7 @@ export function frameOf(
   for (const { id } of c.cats) {
     if (wave.lantern.live.includes(id)) {
       const cs = need(sim.cats, id, 'cat');
+      if (cs.gone) continue; // a cat that left is in no frame (03 §9.3)
       cats[id] = [
         {
           node: catNode(cs),
@@ -164,8 +173,9 @@ export function frameOf(
       ];
     } else {
       const kept = prev && !prev.wave.lantern.live.includes(id) && prev.frame.cats[id];
-      cats[id] =
+      const ghosts =
         kept && sameChains(prev.wave.fog, wave.fog, id) ? kept : fogGhosts(setup, wave.fog, id);
+      if (ghosts.length > 0) cats[id] = ghosts; // a cat wholly gone is in no frame
     }
   }
   const happens: Record<string, number> = {};

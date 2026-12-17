@@ -109,6 +109,11 @@ export interface ChainState {
    * mass that belongs to its state, so the cat's chain stays correlated with the storylet.
    */
   sl?: string;
+  /**
+   * The absorbing state of a cat that left (`leave`, 03 §9.3, §13.2): never stepped, placed, drawn
+   * or perceived, and never dropped by the state floor, so its mass never decreases going forward.
+   */
+  gone?: true;
 }
 
 export interface Entry {
@@ -442,6 +447,7 @@ export function standIn(
     knowsClosed: [],
     heard: [],
     voiceAt: {},
+    gone: s.gone === true,
   };
 }
 
@@ -868,7 +874,8 @@ export function normalise(c: Content, chain: readonly Entry[]): Entry[] {
     return w ? { ...e, w } : e;
   });
   const floor = c.tuning.fog.minStatePpm;
-  if (kept.some((e) => e.p >= floor)) kept = kept.filter((e) => e.p >= floor);
+  // the absorbing `gone` state is never dropped, so its mass never decreases (03 §18)
+  if (kept.some((e) => e.p >= floor)) kept = kept.filter((e) => e.p >= floor || e.s.gone);
   const total = kept.reduce((a, e) => a + e.p, 0);
   const out = kept.map((e): Entry => ({
     s: e.s,
@@ -913,6 +920,7 @@ function nodeMass(setup: FogSetup, cc: CaseCtx, id: CatId): [NodeId, number][] {
   }
   const out: [NodeId, number][] = [];
   for (const x of chain) {
+    if (x.cat.gone) continue; // a cat that left stands nowhere (03 §9.3)
     const n = catNode(x.cat);
     const seen = out.find((y) => y[0] === n);
     if (seen) seen[1] += x.p;
@@ -953,7 +961,14 @@ function fogEffects(
   for (const e of list) {
     const mass = e.chance === undefined ? m : times(m, e.chance * 1000);
     if (mass <= 0) continue;
-    if ('goTo' in e || 'startActivity' in e || 'stop' in e || 'interrupt' in e || 'gauge' in e) {
+    if (
+      'goTo' in e ||
+      'startActivity' in e ||
+      'stop' in e ||
+      'leave' in e ||
+      'interrupt' in e ||
+      'gauge' in e
+    ) {
       const who =
         'goTo' in e
           ? e.goTo[0]
@@ -961,9 +976,11 @@ function fogEffects(
             ? e.startActivity[0]
             : 'stop' in e
               ? e.stop
-              : 'interrupt' in e
-                ? e.interrupt[0]
-                : e.gauge.slice(0, e.gauge.indexOf('.'));
+              : 'leave' in e
+                ? e.leave
+                : 'interrupt' in e
+                  ? e.interrupt[0]
+                  : e.gauge.slice(0, e.gauge.indexOf('.'));
       for (const id of catsOf(ctx, scope, who))
         if (fogged(id)) sink.catFx.push({ cat: id, mass, effect: e, scope, via });
     } else if ('emit' in e) {
@@ -1016,6 +1033,19 @@ function fogEffects(
   }
 }
 
+/** The absorbing state a chain state moves to when its cat leaves (03 §9.3, §13.2). */
+export const goneState = (s: ChainState, place: NodeId): ChainState => ({
+  activity: 'none',
+  place,
+  walk: null,
+  bands: s.bands,
+  ...(s.bored !== undefined && { bored: s.bored }),
+  interrupt: null,
+  control: 'free',
+  ...(s.sl !== undefined && { sl: s.sl }),
+  gone: true,
+});
+
 /** A storylet effect on a fraction `mass` of a fogged cat's chain (03 §13.6, independence assumed). */
 function catEffect(
   setup: FogSetup,
@@ -1048,10 +1078,14 @@ function catEffect(
         },
       ];
     out.chain = fc.chain.flatMap((x) =>
-      carry(
-        x,
-        e.set !== undefined ? bandSet(c, x, g, e.set, mass) : bandMove(c, x, g, e.add ?? 0, mass),
-      ),
+      x.s.gone
+        ? [x]
+        : carry(
+            x,
+            e.set !== undefined
+              ? bandSet(c, x, g, e.set, mass)
+              : bandMove(c, x, g, e.add ?? 0, mass),
+          ),
     );
     return out;
   }
@@ -1070,7 +1104,8 @@ function catEffect(
   const tag = via ? { sl: prefix + via.to } : {};
   const chain: Entry[] = [];
   for (const x of fc.chain) {
-    if (!fromSource(x.s)) {
+    // a cat that left takes no effect (03 §9.3)
+    if (!fromSource(x.s) || x.s.gone) {
       chain.push(x);
       continue;
     }
@@ -1112,6 +1147,8 @@ function catEffect(
         d: true,
         p: moved,
       });
+    } else if ('leave' in e) {
+      chain.push({ s: { ...goneState(x.s, here), ...tag }, p: moved });
     } else if ('interrupt' in e) {
       chain.push({
         s: {
@@ -1182,7 +1219,8 @@ function fogResolve(
 
 /**
  * Moves `share(state)` ppm of each state of a fogged cat into the states `to` gives, split by their
- * ppm; a state `to` cannot move keeps its mass (03 §13.6, independence assumed).
+ * ppm; a state `to` cannot move keeps its mass (03 §13.6, independence assumed). The `gone` state
+ * never moves.
  */
 function moveMass(
   fcat: FogCat,
@@ -1191,7 +1229,7 @@ function moveMass(
 ): FogCat {
   const chain: Entry[] = [];
   for (const x of fcat.chain) {
-    const moved = times(x.p, share(x.s));
+    const moved = x.s.gone ? 0 : times(x.p, share(x.s)); // a cat that left takes nothing (03 §9.3)
     if (moved < x.p) chain.push({ ...x, p: x.p - moved });
     if (moved === 0) continue;
     const next = to(x.s);
@@ -1372,12 +1410,14 @@ function pinPrims(
         if (p.set !== undefined) {
           const set = p.set;
           meanEffect(c, { mean }, g, null, set, m);
-          chain = chain.flatMap((x) => carry(x, bandSet(c, x, g, set, m, mark)));
+          chain = chain.flatMap((x) => (x.s.gone ? [x] : carry(x, bandSet(c, x, g, set, m, mark))));
         } else {
           const add = mulPm(p.add ?? 0, keep(cat));
           if (add === 0) break;
           meanEffect(c, { mean }, g, add, null, m);
-          chain = chain.flatMap((x) => carry(x, bandMove(c, x, g, add, m, undefined, mark)));
+          chain = chain.flatMap((x) =>
+            x.s.gone ? [x] : carry(x, bandMove(c, x, g, add, m, undefined, mark)),
+          );
           // a temporary mod shifts back: a decaying one in equal parts, a held one at its end
           const mod = { cat, gauge: g, left: add, mass: m };
           if (p.decayPerTick !== undefined)
@@ -1521,7 +1561,7 @@ function shiftBack(setup: FogSetup, fc: FogCase): void {
       meanEffect(c, { mean }, mod.gauge, -back, null, mod.mass);
       const mark = need(setup.reads, mod.cat, 'cat').includes(mod.gauge);
       const chain = cat.chain.flatMap((x) =>
-        carry(x, bandMove(c, x, mod.gauge, -back, mod.mass, undefined, mark)),
+        x.s.gone ? [x] : carry(x, bandMove(c, x, mod.gauge, -back, mod.mass, undefined, mark)),
       );
       fc.cats[mod.cat] = { ...cat, chain, mean };
     }
@@ -1838,7 +1878,7 @@ function hooksStep(cc: CaseCtx, setup: FogSetup, id: CatId, fc: FogCat, t: numbe
       if (add === 0) continue;
       if (h.id in mean) {
         let p = 0;
-        for (const e of chain) p += times(e.p, whenPpm(e, r.when));
+        for (const e of chain) if (!e.s.gone) p += times(e.p, whenPpm(e, r.when));
         const v = mean[h.id] ?? 0;
         let next = clampBase(c, h.id, v + times(add, p));
         if (r.toward)
@@ -1852,8 +1892,9 @@ function hooksStep(cc: CaseCtx, setup: FogSetup, id: CatId, fc: FogCat, t: numbe
         return r.toward ? (dir > 0 ? Math.min(l, initBand) : Math.max(l, initBand)) : l;
       };
       const mark = need(setup.reads, id, 'cat').includes(h.id);
+      // a cat that left is never stepped (03 §9.3)
       chain = chain.flatMap((e) =>
-        carry(e, bandMove(c, e, h.id, add, whenPpm(e, r.when), lim(add), mark)),
+        e.s.gone ? [e] : carry(e, bandMove(c, e, h.id, add, whenPpm(e, r.when), lim(add), mark)),
       );
     }
   }
@@ -1979,6 +2020,11 @@ function catStep(
 
   const byChain = c.tuning.fog.counterByChain;
   for (const lead of hooked.chain) {
+    // a cat that left is never stepped and decides nothing (03 §9.3)
+    if (lead.s.gone) {
+      out.push(lead);
+      continue;
+    }
     const from = out.length;
     const worked: Record<string, number> = {}; // counter → units this lead's mass added this step
     let first = lead;
@@ -2163,9 +2209,11 @@ function perceive(setup: FogSetup, fc: FogCase, events: readonly FogEvent[], t: 
       const k = s.walk ? JSON.stringify(s.walk) : s.place;
       return (at[k] ??= index(stateNode(setup, def.id, s)));
     };
-    // where the cat's mass stands: band moves below never move it between places
+    // where the cat's mass stands: band moves below never move it between places; a cat that left
+    // perceives nothing (03 §9.3)
     const byNode: [number, number][] = [];
     for (const e of chain) {
+      if (e.s.gone) continue;
       const n = nodeOf(e.s);
       const seen = byNode.find((x) => x[0] === n);
       if (seen) seen[1] += e.p;
@@ -2187,7 +2235,7 @@ function perceive(setup: FogSetup, fc: FogCase, events: readonly FogEvent[], t: 
       const sense = ev.radiusM === null ? 'sight' : 'hearing';
       const seesNode = (n: number) =>
         always || tablePerceives(table, def.id, sense, weather, n, j, ev.radiusM);
-      const sees = (s: ChainState) => seesNode(nodeOf(s));
+      const sees = (s: ChainState) => !s.gone && seesNode(nodeOf(s));
       let pp = 0;
       for (const [n, mass] of byNode) if (seesNode(n)) pp += mass;
       const m = times(ev.p, pp);
@@ -2900,7 +2948,7 @@ export function pointMass(setup: FogSetup, id: CatId, cs: CatState): FogCat {
     control: cs.control,
     ...(cs.control === 'forced' && cs.forcedLeft > 0 && { forced: ceilDiv(cs.forcedLeft, K) }),
   };
-  return { chain: [{ s, p: PPM }], mean, conds: -1 };
+  return { chain: [{ s: cs.gone ? goneState(s, s.place) : s, p: PPM }], mean, conds: -1 };
 }
 
 /** The decision function called by the fog for one chain state in one case (for tests). */

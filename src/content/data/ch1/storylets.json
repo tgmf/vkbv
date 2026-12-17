@@ -318,6 +318,7 @@
         },
         "sails": {
           "textKey": "sl.rokko_morning.sails",
+          "onEnter": [{ "leave": "@rokko" }],
           "exits": []
         }
       }

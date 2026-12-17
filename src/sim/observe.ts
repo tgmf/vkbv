@@ -46,7 +46,7 @@ export function watch(
   const cats: SeenCat[] = [];
   for (const id of live) {
     const cs = need(sim.cats, id, 'cat');
-    if (id !== P && sees(catPos(c, cs), catNode(cs)))
+    if (id !== P && !cs.gone && sees(catPos(c, cs), catNode(cs)))
       cats.push({ cat: id, node: catNode(cs), activity: cs.activity });
   }
   const known = [P, ...cats.map((x) => x.cat)];
@@ -157,7 +157,7 @@ export const shows = (cs: CatState, seen: SeenCat): boolean =>
 
 /** A fogged cat's states matching a watched part, with their mixture mass. */
 export const matching = (setup: FogSetup, fog: Fog, seen: SeenCat) =>
-  fogStates(setup, fog, seen.cat).filter((x) => x.p > 0 && shows(x.cat, seen));
+  fogStates(setup, fog, seen.cat).filter((x) => x.p > 0 && !x.cat.gone && shows(x.cat, seen));
 
 /** One of `states` in proportion to its mass, drawn with `purpose` at tick t. */
 export function pickState<T extends { p: number }>(
@@ -197,8 +197,8 @@ export function gaze(
     const centre = nodePos(c, pin.place);
     for (const { id } of c.cats) {
       if (!f.cases.some((fc) => fc.cats[id])) continue;
-      const inside = fogStates(setup, f, id).filter((x) =>
-        within(catPos(c, x.cat), centre, prim.radiusM),
+      const inside = fogStates(setup, f, id).filter(
+        (x) => !x.cat.gone && within(catPos(c, x.cat), centre, prim.radiusM),
       );
       const q = inside.reduce((a, x) => a + x.p, 0);
       if (q === 0) continue;

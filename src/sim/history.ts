@@ -62,6 +62,7 @@ export function initialState(
       knowsClosed: [],
       heard: [],
       voiceAt: {},
+      gone: false,
     };
   }
   // The start activity is sampled as a free choice would be (its events are not part of any tick).
