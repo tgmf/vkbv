@@ -71,7 +71,8 @@ export interface SceneView {
 }
 
 export interface SceneRenderer {
-  mount(canvas: HTMLCanvasElement): void;
+  /** M8.6: async (WebGPURenderer's init); the graybox's resolves at once. */
+  mount(canvas: HTMLCanvasElement): Promise<void>;
   render(view: SceneView, dtMs: number): void;
   /** What is under a screen point; while something is held, a highlighted hit before any other. */
   pick(x: number, y: number): Pick | null;

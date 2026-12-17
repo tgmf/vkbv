@@ -107,6 +107,36 @@ function folderRules(folder, files) {
 
 const LINTED_FOLDERS = Object.keys(IMPORT_TABLE);
 
+/**
+ * M8.6: the alpha scene (src/render/scene) uses three.js's WebGPU entry point only, the graybox
+ * (src/render/three) its WebGL one only, so a build never ships both. The render folder's own rule
+ * is repeated, since a later block's rule replaces an earlier one.
+ */
+function rendererRule(banned, message) {
+  const [level, options] = importRule('render');
+  return [level, { ...options, paths: banned.map((name) => ({ name, message })) }];
+}
+const RENDERER_RULES = [
+  {
+    files: ['src/render/scene/**/*.ts'],
+    rules: {
+      'no-restricted-imports': rendererRule(
+        ['three'],
+        'The alpha scene imports three/webgpu and three/tsl, never bare three (M8.6).',
+      ),
+    },
+  },
+  {
+    files: ['src/render/three/**/*.ts'],
+    rules: {
+      'no-restricted-imports': rendererRule(
+        ['three/webgpu', 'three/tsl'],
+        'The graybox stays on WebGLRenderer: no three/webgpu or three/tsl (M8.6).',
+      ),
+    },
+  },
+];
+
 export default tseslint.config(
   {
     ignores: [
@@ -140,6 +170,7 @@ export default tseslint.config(
   ...LINTED_FOLDERS.map((f) =>
     folderRules(f, [`src/${f}/**/*.{ts,tsx}`, `tests/lint-fixtures/${f}/**/*.ts`]),
   ),
+  ...RENDERER_RULES,
   // Every other src/ file (main.tsx, content/) may not post messages either.
   {
     files: ['src/main.tsx', 'src/content/**/*.ts'],

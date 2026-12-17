@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from 'solid-js';
 import type { SimClient } from '../bridge/client';
 import type { Pin } from '../bridge/protocol';
+import type { Scenery } from '../content/schemas/scenery';
 import type { Tuning, TuningRow } from '../content/schemas/tuning';
 import { setLocale, t, type Locale } from '../i18n/t';
 import { handOf } from '../player/targets';
@@ -38,6 +39,8 @@ export interface AppProps {
   sim: SimClient;
   pinsets: Record<string, Pin[]>;
   seed: number;
+  /** The scene's dressing (M8.6): presentation only. */
+  scenery: Scenery;
   /** The debug mode `?dev=1` (02 §6): the debug panel open, no teaser, no saving, no settings. */
   dev: boolean;
   /** Starts a new day after the settings' confirm step. */
@@ -310,6 +313,7 @@ export function App(props: AppProps) {
           game={props.game}
           scene={scene}
           seed={props.seed}
+          scenery={props.scenery}
           labels={labels}
           text={tr}
           follow={follow}

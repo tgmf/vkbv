@@ -1,10 +1,13 @@
 // Prints the gzipped size of the built JavaScript and fails above the graybox budget (spec 07 §4), and
 // the size of `dist/` as a zip (the itch.io upload, M8: under 5 MB). The zip size is computed as a zip
 // file would store it: each file deflated, plus its local and central headers and the end record.
+// `tsx scripts/size.ts <build>`: the JavaScript budget is the graybox build's; the alpha build has none
+// of its own (07 §4), so its sizes are printed only.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { deflateRawSync, gzipSync } from 'node:zlib';
 
+const BUILD = process.argv[2] ?? 'graybox';
 const BUDGET_KB = 400;
 const ZIP_BUDGET_MB = 5;
 const dist = join(import.meta.dirname, '..', 'dist');
@@ -16,7 +19,9 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.js'))) {
   total += kb;
   console.log(`${kb.toFixed(1).padStart(8)} kB  ${file}`);
 }
-console.log(`${total.toFixed(1).padStart(8)} kB  total gzipped JS (budget ${BUDGET_KB} kB)`);
+console.log(
+  `${total.toFixed(1).padStart(8)} kB  total gzipped JS, ${BUILD} build${BUILD === 'graybox' ? ` (budget ${BUDGET_KB} kB)` : ' (no budget of its own, 07 §4)'}`,
+);
 
 const files = (d: string): string[] =>
   readdirSync(d).flatMap((f) => {
@@ -32,7 +37,7 @@ for (const p of files(dist)) {
 const mb = zip / 1024 / 1024;
 console.log(`${mb.toFixed(2).padStart(8)} MB  dist/ as a zip (budget ${ZIP_BUDGET_MB} MB)`);
 
-if (total > BUDGET_KB) {
+if (BUILD === 'graybox' && total > BUDGET_KB) {
   console.error('Over the JavaScript size budget.');
   process.exit(1);
 }

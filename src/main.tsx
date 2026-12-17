@@ -1,9 +1,17 @@
 import { render } from '@solidjs/web';
 import { createSignal, Errored, Show } from 'solid-js';
 import { createSimClient } from './bridge/client';
-import { ContentError, loadAll, loadChapter, loadTuning, parsePinSets } from './content/load';
+import {
+  ContentError,
+  loadAll,
+  loadChapter,
+  loadScenery,
+  loadTuning,
+  parsePinSets,
+} from './content/load';
 import { tuningRows } from './content/schemas';
 import { CHAPTER1_FILES, PINSETS_FILE, TUNING_FILE } from './content/chapter1';
+import { SCENERY_FILE } from './content/scenery';
 import vetted from './content/data/ch1/vetted-seeds.json';
 import uiEn from './content/data/ui/en.json';
 import uiRu from './content/data/ui/ru.json';
@@ -61,6 +69,7 @@ try {
   const typed = Number(query.get('seed'));
   const typedSeed = Number.isInteger(typed) && typed > 0 ? typed : null;
   const pinsets = parsePinSets(PINSETS_FILE, content);
+  const scenery = loadScenery(SCENERY_FILE, content);
 
   // Saving (04 §9): a saved game is resumed whatever the URL says; the seed in the URL is always the
   // game's requested seed, so the address can be bookmarked or shared (Tagir, M7).
@@ -169,6 +178,7 @@ try {
             sim={sim}
             pinsets={pinsets}
             seed={seed}
+            scenery={scenery}
             dev={dev}
             newGame={() => newDay(null)}
             telemetry={telemetry}

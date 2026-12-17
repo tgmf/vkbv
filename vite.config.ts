@@ -1,11 +1,17 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import solid from '@solidjs/vite-plugin';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './', // the build runs from any folder or sub-path, including an itch.io zip
   plugins: [solid()],
   worker: { format: 'es' },
+  // The alpha scene (M8.6) uses three/webgpu. The addons it uses (CSS2DRenderer) import `three`, which
+  // would put the WebGL entry point into the same build: there `three` means `three/webgpu`.
+  resolve:
+    loadEnv(mode, import.meta.dirname, 'VITE_')['VITE_BUILD'] === 'alpha'
+      ? { alias: [{ find: /^three$/, replacement: 'three/webgpu' }] }
+      : {},
   test: {
     environment: 'node',
     projects: [
@@ -21,4 +27,4 @@ export default defineConfig({
       },
     ],
   },
-});
+}));

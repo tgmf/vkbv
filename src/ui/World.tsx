@@ -7,7 +7,8 @@
 import { createSignal, For, onSettled, Show } from 'solid-js';
 import type { Target } from '../player/actions';
 import { storyMarks } from '../player/assist';
-import { createGrayboxRenderer, type Bubble, type SceneView } from '../render';
+import type { Scenery } from '../content/schemas/scenery';
+import { createRenderer, type Bubble, type SceneRenderer, type SceneView } from '../render';
 import { CardFace } from './Card';
 import { Clip } from './Clip';
 import { reducedMotion } from './motion';
@@ -19,6 +20,7 @@ export interface WorldProps {
   game: Game;
   scene: SceneHandle;
   seed: number;
+  scenery: Scenery;
   labels: () => Readonly<Record<string, string>>;
   text: (key: string, p?: Record<string, string | number>) => string;
   /** Follow Marti (06 §2), toggled in the top right pill; a pan turns it off. */
@@ -156,11 +158,27 @@ export function World(props: WorldProps) {
   onSettled(() => {
     const el = canvas;
     if (!el) return;
-    const renderer = createGrayboxRenderer(c(), {
-      onPan: () => props.setFollow(false),
-      seed: props.seed,
-    });
-    renderer.mount(el);
+    // M8.6: the renderer is loaded and mounted asynchronously (WebGPURenderer's init); a teardown
+    // before it is ready disposes it as soon as it arrives
+    let gone = false;
+    let stop = () => {};
+    void (async () => {
+      const renderer = await createRenderer(c(), props.scenery, {
+        onPan: () => props.setFollow(false),
+        seed: props.seed,
+        tuning: () => props.game.content.tuning,
+      });
+      await renderer.mount(el);
+      if (gone) renderer.dispose();
+      else stop = start(el, renderer);
+    })();
+    return () => {
+      gone = true;
+      stop();
+    };
+  });
+
+  const start = (el: HTMLCanvasElement, renderer: SceneRenderer) => {
     props.scene.renderer = renderer;
     props.scene.canvas = el;
     props.game.setLocator(locate);
@@ -238,7 +256,7 @@ export function World(props: WorldProps) {
       props.scene.renderer = null;
       renderer.dispose();
     };
-  });
+  };
 
   const inspected = () => ui().inspecting;
   const objectDef = () => c().object[inspected()?.object ?? ''];

@@ -139,6 +139,32 @@ export const TuningSchema = z.strictObject({
     focusLayerHz: int('Focus layer refresh rate, at most 3 (06 §2)').min(1).max(3),
     focusSamples: int('Coherent trajectories offered to the focus layer (03 §16)').min(1),
     displayBudget: int('Most cat markers drawn at rest (06 §2)').min(1),
+    pixelRatioMax: int('Alpha scene (M8.6): the canvas pixel ratio is capped at this').min(1),
+    msaaSamples: int(
+      'Alpha scene: MSAA samples of the scene pass (0 or 4; applies on reload)',
+    ).min(0),
+    shadowMapSize: int('Alpha scene: the sun shadow map size in pixels (applies on reload)').min(
+      256,
+    ),
+    softShadows: z
+      .enum(['pcf', 'pcfsoft', 'vsm'])
+      .describe('Alpha scene: how shadows are softened (applies on reload)'),
+    ao: bool('Alpha scene: ambient occlusion, GTAO (applies on reload)'),
+    aoHalfRes: bool('Alpha scene: ambient occlusion at half resolution (applies on reload)'),
+    bloom: bool('Alpha scene: bloom on magic only: ghosts, the lure, Gaze (applies on reload)'),
+    bloomStrength: int('Alpha scene: bloom strength, per mille').min(0),
+    bloomThreshold: int('Alpha scene: bloom threshold on the emissive target, per mille')
+      .min(0)
+      .max(1000),
+    fogBlurPx: int(
+      'Alpha scene: how far the fog outside the lanterns is blurred, in pixels at half resolution (applies on reload)',
+    ).min(1),
+    fogWashPm: int('Alpha scene: how far the fog is washed toward paper, per mille')
+      .min(0)
+      .max(1000),
+    tiltShift: bool('Alpha scene: a slight tilt-shift blur at the top and bottom (applies on reload)'),
+    rainStreaks: int('Alpha scene: rain streaks drawn in full rain (scaled by P(rain))').min(0),
+    sunByClock: bool('Alpha scene: the sun follows the clock (dawn, noon, evening, night)'),
   }),
   flow: z.strictObject({
     teaserMs: int('How long the teaser shows before the day starts, unless skipped (06 §9)').min(0),
@@ -204,6 +230,9 @@ export const TuningSchema = z.strictObject({
     telemetry: bool('Send telemetry when VITE_TELEMETRY_URL is set'),
     assist: bool('Assist-mode highlights on by default'),
     jumpToEdge: bool('A "jump to the edge" button and End key, for playtests only (06 §3)'),
+    forceWebGL: bool(
+      'Alpha scene (M8.6): use the WebGL2 backend even where WebGPU is available (?flag.forceWebGL=1)',
+    ),
   }),
 });
 

@@ -277,8 +277,19 @@ function PerfTab(props: { game: Game }) {
     untrack(() => props.game.perf()),
     { equals: false },
   );
+  // M8.6: the backend in use and the GPU's name, as the renderer marks them on the canvas
+  const gpu = () => {
+    const d = document.querySelector<HTMLCanvasElement>('canvas[data-backend]')?.dataset;
+    return d
+      ? `${d['backend'] ?? '–'}, ${d['gpu'] ?? 'GPU unknown'}; ${d['drawCalls'] ?? '–'} draw calls, ${d['triangles'] ?? '–'} triangles`
+      : '–';
+  };
+  const [backend, setBackend] = createSignal(untrack(gpu));
   onSettled(() => {
-    const id = setInterval(() => setPerf(props.game.perf()), PERF_REFRESH_MS);
+    const id = setInterval(() => {
+      setPerf(props.game.perf());
+      setBackend(gpu());
+    }, PERF_REFRESH_MS);
     return () => clearInterval(id);
   });
   const edits = () => perf().actions.filter((a) => EDITS.includes(a.kind) && a.msPerTick !== null);
@@ -316,6 +327,7 @@ function PerfTab(props: { game: Game }) {
           </p>
         )}
       </For>
+      <p data-testid="perf-backend">renderer: {backend()}</p>
       <p data-testid="perf-observes">
         observes (last {perf().observes.length}): median {ms(pct(perf().observes, 0.5))} ms, 90th
         percentile {ms(pct(perf().observes, 0.9))} ms

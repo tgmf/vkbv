@@ -7,8 +7,10 @@
     "node": ">=26.13.0"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "npm run typecheck && vite build && tsx scripts/size.ts",
+    "dev": "vite --mode alpha",
+    "dev:graybox": "vite --mode graybox",
+    "build": "npm run typecheck && vite build --mode alpha && tsx scripts/size.ts alpha",
+    "build:graybox": "npm run typecheck && vite build --mode graybox && tsx scripts/size.ts graybox",
     "preview": "vite preview",
     "check": "npm run typecheck && npm run lint && npm run test && npm run bench && tsx scripts/calibrate.ts --quick && npm run content:check",
     "test": "vitest run --project unit",

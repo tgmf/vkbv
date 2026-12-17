@@ -88,7 +88,21 @@
   "render": {
     "focusLayerHz": 3,
     "focusSamples": 8,
-    "displayBudget": 24
+    "displayBudget": 24,
+    "pixelRatioMax": 2,
+    "msaaSamples": 4,
+    "shadowMapSize": 2048,
+    "softShadows": "pcfsoft",
+    "ao": true,
+    "aoHalfRes": true,
+    "bloom": true,
+    "bloomStrength": 900,
+    "bloomThreshold": 0,
+    "fogBlurPx": 6,
+    "fogWashPm": 600,
+    "tiltShift": false,
+    "rainStreaks": 1200,
+    "sunByClock": true
   },
   "flow": {
     "teaserMs": 6000,
@@ -123,6 +137,7 @@
   "flags": {
     "telemetry": true,
     "assist": false,
-    "jumpToEdge": false
+    "jumpToEdge": false,
+    "forceWebGL": false
   }
 }
