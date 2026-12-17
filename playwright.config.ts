@@ -14,7 +14,16 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${PORT}${SUB_PATH}` },
   // CI runs Chromium only (07 §7); all three engines run locally before release (02 §1)
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // M8.6: Chromium draws on the GPU when the machine has one. The alpha scene in software
+    // (SwiftShader, headless Chromium's default) takes 0.15–0.6 s a frame at 1280×720, too slow for the
+    // tests that play the day (docs/handoff/M8.6.md); CI's runners have no GPU and stay in software
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: { args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] },
+      },
+    },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],

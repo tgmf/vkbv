@@ -7,7 +7,7 @@ import { readChapterDir, readJson } from '../../src/cli/files';
 import { loadChapter, loadTuning, parsePinSets } from '../../src/content/load';
 import { fogSetup } from '../../src/sim/fog';
 import { extendEdge, rerunAll } from '../../src/sim/recompute';
-import { openGame } from './helpers';
+import { openGame, watchConsole } from './helpers';
 
 const SEED = 49598663;
 const data = join(import.meta.dirname, '..', '..', 'src', 'content', 'data');
@@ -16,18 +16,6 @@ const ch1 = loadChapter(
   loadTuning(readJson(join(data, 'tuning.json'))),
 );
 const pinsets = parsePinSets(readJson(join(data, 'pinsets.json')), ch1);
-
-/** Console errors and warnings, except the GL driver's note when a screenshot reads the canvas back. */
-function watchConsole(page: Page): string[] {
-  const out: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() !== 'error' && m.type() !== 'warning') return;
-    if (m.text().includes('GPU stall due to ReadPixels')) return;
-    out.push(`${m.type()}: ${m.text()}`);
-  });
-  page.on('pageerror', (e) => out.push(`pageerror: ${e.message}`));
-  return out;
-}
 
 async function open(page: Page, pinset = 'untouched', extra = '', revealAll = true): Promise<void> {
   await page.goto(`./?dev=1&seed=${SEED}${extra}`);

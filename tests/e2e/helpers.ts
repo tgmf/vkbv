@@ -3,12 +3,23 @@
 // (`data-x`, `data-y`, 02 §4) or by keyboard.
 import { expect, type Locator, type Page } from '@playwright/test';
 
-/** Console errors and warnings, except the GL driver's note when a screenshot reads the canvas back. */
+/**
+ * Console notes that are not the game's: the GL driver's when a screenshot reads the canvas back; M8.6:
+ * a browser without WebGPU saying so (Playwright's Chromium on the GPU has no D3D12 shader compiler, so
+ * its device fails) and three.js falling back to WebGL2, as the brief asks.
+ */
+export const isBrowserNote = (text: string): boolean =>
+  text.includes('GPU stall due to ReadPixels') ||
+  text.includes('No available adapters') ||
+  /^(Failed to create device|Device failed at creation)/.test(text) ||
+  text.includes('WebGPU is not available, running under WebGL2 backend');
+
+/** Console errors and warnings, except the browser's own notes (`isBrowserNote`). */
 export function watchConsole(page: Page): string[] {
   const out: string[] = [];
   page.on('console', (m) => {
     if (m.type() !== 'error' && m.type() !== 'warning') return;
-    if (m.text().includes('GPU stall due to ReadPixels')) return;
+    if (isBrowserNote(m.text())) return;
     out.push(`${m.type()}: ${m.text()}`);
   });
   page.on('pageerror', (e) => out.push(`pageerror: ${e.message}`));
