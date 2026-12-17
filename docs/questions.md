@@ -1058,4 +1058,28 @@ Question: clipping them and giving them a tooltip means changing the renderer.
 Answer: Tagir, 2026-12-17: never clip them, so they always fit and need no tooltip. The alpha scene (M8.6)
 may clip its labels and use `Clip`.
 
+## M8.6-1 — The alpha scene in software (CI) is too slow to play the day            (status: open)
+Where: M8.6 acceptance ("Every browser test passes on the alpha build"); `07` §7 (CI runs
+`--project=chromium`); `playwright.config.ts`
+Question: headless Chromium draws WebGL with SwiftShader unless told to use the GPU. The alpha scene there
+takes about 600 ms a frame at 1280×720 with every effect on, 333 ms without MSAA, 150–170 ms with every
+knob off (no AO, bloom or MSAA, 512 shadow map); at 640×360 with every knob off, 50 ms. The cost is filling
+pixels. The graybox took 17–33 ms there. Locally the Chromium project now runs on the GPU (as `frame-time.spec`
+did already) and every test passes; CI's runners have no GPU, so the tests that play the day will time out
+there. Options: (a) CI builds and tests the graybox (`build:e2e` with `VITE_BUILD=graybox`), and the alpha
+build is tested locally before each gate; (b) a software renderer detected by name (SwiftShader, llvmpipe)
+turns every expensive knob off and halves the pixel ratio, which still leaves about 150 ms a frame; (c) a
+self-hosted runner with a GPU. Built: none of these; the Chromium project's GPU flags only.
+Also: locally, three workers draw three alpha pages on one integrated GPU, and the tests that play the day
+time out; with one worker 49 of 50 pass (34 min). Should the local default be one worker?
+
+## M8.6-2 — `loop.spec`'s 4 ms patch limit with the alpha scene            (status: open)
+Where: `07` §4 (`budgets.patchMs`); `tests/e2e/loop.spec.ts`; `docs/handoff/M8.6.md` "Speed"
+Question: back to back on the developer laptop, the largest patch is 3.7–5.0 ms with the graybox (which
+also fails today; M8.7 measured 3.0) and 5.2–7.0 ms with the alpha scene, whose renderer takes 7–12 ms of
+the main thread per frame and slows the worker on the shared CPU (21–31 ms per tick against 13–17). With
+every expensive knob off: 3.6–6.5 ms. Options: (a) cut the scene's main-thread cost (fewer draw calls for
+the figures, label updates only when they change) and measure again; (b) skip rendering frames while a
+re-run streams; (c) judge the patch limit on the graybox build only. Built: nothing yet.
+
 <!-- Gate notes and answers go above this line. -->
