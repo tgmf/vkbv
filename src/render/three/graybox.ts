@@ -29,9 +29,18 @@ import {
 } from 'three';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { Content } from '../../content/schemas/content';
-import type { CatId, Ghost, NodeId } from '../../sim/types';
+import type { CatId, NodeId } from '../../sim/types';
 import type { Highlight, Pick, SceneRenderer, SceneView } from '../SceneRenderer';
 import { pulseLit, pulseOf } from '../pulse';
+import {
+  areasOf as areasOfView,
+  focusMarkers as focusMarkersOf,
+  lerp,
+  markersOf as markersOfView,
+  type Area,
+  type Marker,
+} from '../view';
+import { renderRandom } from '../random';
 import { createFogPass } from './fogPass';
 import {
   catTexture,
@@ -46,7 +55,6 @@ const PITCH = (55 * Math.PI) / 180; // camera elevation above the ground
 const VIEW_M = 60; // metres shown top to bottom at zoom 1
 const ZOOM = { min: 0.4, max: 5 };
 const CAT_PX = 34; // cat billboard height on screen
-const MAX_PER_PLACE = 4; // cat markers at one place before the rest join its cluster
 const FOCUS_FADE_MS = 250;
 /** The lantern texture's crisp edge sits at 0.975 of its radius: the disc is drawn this much larger. */
 const LANTERN_OVERSCAN = 1 / 0.975;
@@ -55,40 +63,6 @@ const LABELS_FROM_ZOOM = 0.75; // place names pile up when zoomed further out
 const MAGNIFY_PX = 70; // the magnifying ring's radius on screen while something is held (06 §4)
 const MAGNIFY_SCALE = 1.4; // cats the held card can affect, inside the ring
 const DIM = 0.3; // what is not a valid target while something is held
-
-/** A render-only seeded generator (06 §2: never Math.random, never the simulation's rand). */
-function renderRandom(seed: number): () => number {
-  let a = seed >>> 0 || 1;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let x = Math.imul(a ^ (a >>> 15), 1 | a);
-    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
-    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
-
-/** A lantern's observed area on the ground: centre and radius in metres. */
-interface Area {
-  x: number;
-  z: number;
-  r: number;
-}
-const AREA_EASE_MS = 120; // how fast the area follows a change (a door, the rain)
-
-interface Marker {
-  cat: CatId;
-  x: number;
-  z: number;
-  node: NodeId;
-  opacity: number;
-  solid: boolean;
-  focus: boolean;
-  score: number;
-  /** Inside the magnifying ring while something is held: spread wide; a valid target, enlarged. */
-  magnified: boolean;
-}
 
 export interface GrayboxOptions {
   /** The player dragged the camera: the UI turns "follow" off. */
@@ -364,147 +338,14 @@ export function createGrayboxRenderer(c: Content, opts: GrayboxOptions): SceneRe
     placeCamera();
   };
 
-  // --- one frame ------------------------------------------------------------------------------------
-  /**
-   * The area each lantern observes (06 §2): outdoors a disc of the sight range around the
-   * protagonist; indoors, where walls stop sight (03 §4), the circle around the places it sees.
-   */
-  function observedArea(view: SceneView, l: SceneView['lanterns'][number]): Area {
-    const node = view.frame.cats[l.cat]?.[0]?.node;
-    const seen = view.frame.lanterns.find((x) => x.cat === l.cat)?.seen ?? [];
-    if (!node || !c.node[node]?.indoor || seen.length === 0)
-      return { x: l.pos[0], z: l.pos[1], r: l.sightM };
-    const pts = seen.flatMap((id) => {
-      const p = c.node[id]?.pos;
-      return p ? [{ p, half: placeSize(id) / 2 }] : [];
-    });
-    if (pts.length === 0) return { x: l.pos[0], z: l.pos[1], r: l.sightM };
-    const x = pts.reduce((a, q) => a + q.p[0], 0) / pts.length;
-    const z = pts.reduce((a, q) => a + q.p[1], 0) / pts.length;
-    const r =
-      Math.max(...pts.map((q) => Math.hypot(q.p[0] - x, q.p[1] - z) + q.half * Math.SQRT2)) + 1;
-    return { x, z, r: Math.min(r, l.sightM) };
-  }
-
-  /** Each lantern's observed area, eased toward where it should be (a door, the rain). */
-  function areasOf(view: SceneView, dtMs: number): Area[] {
-    const k = 1 - Math.exp(-dtMs / AREA_EASE_MS);
-    return view.lanterns.map((l, i) => {
-      const goal = observedArea(view, l);
-      const was = areas[i];
-      const now = was
-        ? { x: lerp(was.x, goal.x, k), z: lerp(was.z, goal.z, k), r: lerp(was.r, goal.r, k) }
-        : goal;
-      areas[i] = now;
-      return now;
-    });
-  }
-
-  function markersOf(
-    view: SceneView,
-    lit: readonly Area[],
-    lens: Area | null,
-  ): { shown: Marker[]; folded: Record<NodeId, Set<CatId>> } {
-    const { frame, next, frac } = view;
-    const inLantern = (x: number, z: number) =>
-      lit.some((l) => (l.x - x) ** 2 + (l.z - z) ** 2 <= l.r * l.r);
-    const held = new Set(view.held?.cats ?? []);
-    const all: Marker[] = [];
-    for (const def of c.cats) {
-      const ghosts = frame.cats[def.id] ?? [];
-      const solo = ghosts.length === 1 && ghosts[0]?.p === PPM;
-      for (const g of ghosts) {
-        let [x, z] = g.pos;
-        const after = next?.cats[def.id];
-        if (solo && after?.length === 1 && after[0]) {
-          x = lerp(x, after[0].pos[0], frac);
-          z = lerp(z, after[0].pos[1], frac);
-        }
-        const protagonist = view.lanterns.some((l) => l.cat === def.id);
-        const d = Math.hypot(x - target.x, z - target.z);
-        const score = protagonist
-          ? 4 * PPM
-          : inLantern(x, z) && solo
-            ? 3 * PPM
-            : held.has(def.id)
-              ? 2 * PPM + g.p
-              : g.p / (1 + d / 30);
-        all.push({
-          cat: def.id,
-          x,
-          z,
-          node: g.node,
-          opacity: solo ? 1 : Math.max(0.1, g.p / PPM),
-          solid: solo,
-          focus: false,
-          score,
-          magnified: lens !== null && (x - lens.x) ** 2 + (z - lens.z) ** 2 <= lens.r * lens.r,
-        });
-      }
-    }
-    // inside the magnifying ring a cat's ghosts at one spot are one marker, so the ring can spread them
-    const merged: Record<string, Marker> = {};
-    const kept: Marker[] = [];
-    for (const m of all) {
-      if (!m.magnified) {
-        kept.push(m);
-        continue;
-      }
-      const key = `${m.cat}|${Math.round(m.x)},${Math.round(m.z)}`;
-      const seen = merged[key];
-      if (seen) {
-        seen.opacity = Math.min(1, seen.opacity + m.opacity);
-        seen.score = Math.max(seen.score, m.score);
-      } else kept.push((merged[key] = { ...m }));
-    }
-    all.length = 0;
-    all.push(...kept);
-    all.sort((a, b) => b.score - a.score);
-    const shown: Marker[] = [];
-    const folded: Record<NodeId, Set<CatId>> = {};
-    const atPlace: Record<NodeId, Set<CatId>> = {};
-    const budget = c.tuning.render.displayBudget;
-    for (const m of all) {
-      const here = (atPlace[m.node] ??= new Set());
-      const crowded = !here.has(m.cat) && here.size >= MAX_PER_PLACE && m.score < 3 * PPM;
-      // the magnifying ring spreads a cluster: everything inside it is drawn (06 §4)
-      if (m.magnified || (shown.length < budget && !crowded)) {
-        shown.push(m);
-        here.add(m.cat);
-      } else (folded[m.node] ??= new Set()).add(m.cat);
-    }
-    for (const [node, cats] of Object.entries(folded))
-      for (const cat of atPlace[node] ?? []) cats.delete(cat);
-    return { shown, folded };
-  }
-
-  /** The focus layer: trajectory k's ghost of each fogged cat, moving toward its next one. */
-  function focusMarkers(view: SceneView, k: number, alpha: number): Marker[] {
-    const s = view.samples;
-    if (!s || alpha <= 0) return [];
-    const out: Marker[] = [];
-    for (const def of c.cats) {
-      const i = s.cats[def.id]?.[k];
-      const g: Ghost | undefined = i === undefined ? undefined : view.frame.cats[def.id]?.[i];
-      if (!g) continue;
-      const j = view.nextSamples?.cats[def.id]?.[k];
-      const h = j === undefined ? undefined : view.next?.cats[def.id]?.[j];
-      const x = h ? lerp(g.pos[0], h.pos[0], view.frac) : g.pos[0];
-      const z = h ? lerp(g.pos[1], h.pos[1], view.frac) : g.pos[1];
-      out.push({
-        cat: def.id,
-        x,
-        z,
-        node: g.node,
-        opacity: 0.55 * alpha,
-        solid: false,
-        focus: true,
-        score: 0,
-        magnified: false,
-      });
-    }
-    return out;
-  }
+  // --- one frame ---------------------------------------------------------------------------------
+  // what is drawn is decided in ../view.ts, shared with the alpha scene (M8.6)
+  const areasOf = (view: SceneView, dtMs: number): Area[] =>
+    areasOfView(c, view, dtMs, areas, (id) => placeSize(id) / 2);
+  const markersOf = (view: SceneView, lit: readonly Area[], lens: Area | null) =>
+    markersOfView(c, view, lit, lens, target);
+  const focusMarkers = (view: SceneView, k: number, alpha: number): Marker[] =>
+    focusMarkersOf(c, view, k, alpha);
 
   function render(view: SceneView, dtMs: number) {
     if (!gl) return;
@@ -805,6 +646,7 @@ export function createGrayboxRenderer(c: Content, opts: GrayboxOptions): SceneRe
   return {
     mount(canvas) {
       canvasEl = canvas;
+      canvas.dataset['backend'] = 'webgl2';
       gl = new WebGLRenderer({ canvas, antialias: true });
       gl.setPixelRatio(Math.min(2, window.devicePixelRatio));
       const layer = css.domElement;
@@ -816,6 +658,7 @@ export function createGrayboxRenderer(c: Content, opts: GrayboxOptions): SceneRe
       canvas.addEventListener('pointercancel', onUp);
       canvas.addEventListener('wheel', onWheel, { passive: false });
       placeCamera();
+      return Promise.resolve();
     },
     render,
     pick(x, y) {
