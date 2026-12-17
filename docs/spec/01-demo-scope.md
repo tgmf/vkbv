@@ -112,7 +112,10 @@ it.
 
 ## 5. Platform targets
 
-- Desktop Chrome, Firefox, Safari, Edge, current and previous major version. WebGL2.
+- Desktop Chrome, Firefox, Safari, Edge, current and previous major version. WebGPU
+  where the browser has it, WebGL2 otherwise: the alpha scene (M8.6) uses three.js's
+  `WebGPURenderer`, which falls back to WebGL2 by itself (Tagir, 2026-12-17). The
+  graybox build stays WebGL2.
 - Minimum viewport 1280×720. Layout must not break down to 1024×640.
 - Mouse, trackpad, touch and pen through Pointer Events. Keyboard for the timeline
   and targets (`06` §8). No gamepad.

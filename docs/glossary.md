@@ -316,9 +316,10 @@ Terms borrowed from research on curated emergent narrative (Ryan; Kreminski's Fe
 | Term | Definition | Notes |
 | --- | --- | --- |
 | Demo | Chapter 1 in the browser: Marti alone, up to meeting Rokko under the boat in the rain. |  |
-| Graybox | The first, placeholder-art build of the demo, for playtests. | Milestones M0–M8. |
-| Dressing | The pass that adds final art, sound and text to the graybox. | Milestones M9–M10. |
-| Gate A, Gate B | Go/no-go checks: is the loop fun in placeholder shapes; do strangers finish the dressed demo. |  |
+| Graybox | The first, placeholder-art build of the demo: flat boxes and cut-out cats. | Milestones M0–M8. Kept as its own build (`dev:graybox`) after M8.6. |
+| Alpha scene | The real 3D world view in the style of Untitled Goose Game, generated from code: low-poly flat colours, simple 3D cats, real-time shadows, glow only for magic. Replaces the graybox for testing and Gate A. | M8.6 (decided 2026-12-17). Three.js `WebGPURenderer`, WebGL2 fallback. Not the public look. |
+| Dressing | The pass that adds the public look, sound and final text, on top of the alpha scene. | Milestones M9–M10. |
+| Gate A, Gate B | Go/no-go checks: is the loop fun in the alpha scene; do strangers finish the dressed demo. |  |
 | Build pack | The instructions for coding models: CLAUDE.md, specs 01–07, milestone briefs, prompts, tuning file. | Out of date since 2026-11-19. |
 | Knob | A tunable number in `content/tuning.json`, shown in the debug panel. | Balance changes never need code. |
 | Recorded solution | A saved log that must reach the anchor; replayed in tests with expected state hashes. | Replaces "solution run". |

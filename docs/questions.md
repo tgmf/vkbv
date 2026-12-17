@@ -1026,4 +1026,36 @@ Answer: Tagir, 2026-12-16, after M8.4:
    change something earlier."
 Built in: `docs/milestones/M8.4.1-no-fray-open-days.md`.
 
+## M8.7-1 — `journalPinned` and "no file in src/player changed"            (status: answered)
+Where: M8.7 item 3 ("saved with the other settings ... fill the default on load, or bump the save version");
+M8.7's acceptance ("No file in `src/sim`, `src/player` or `src/render` changed"); `src/player/save.ts`
+Question: the settings and their strict schema live in `src/player/save.ts`, so the setting cannot be saved
+with the others without changing `src/player`. (a) allow `save.ts` the one field, its default filled on load
+as `telemetry` was (M8); (b) keep it in `localStorage` under the UI key beside the drawer widths.
+Answer: (a). Tagir, 2026-12-17. No version bump.
+
+## M8.7-2 — Follow Marti in the free width            (status: answered)
+Where: M8.7 item 3 ("Follow Marti keeps him in the free width", "The canvas does not resize"); M8.7's
+acceptance (no `src/render` change); `src/render/three/graybox.ts`
+Question: the renderer centres the followed cat on the canvas; nothing outside `src/render` moves the
+camera. (a) the view tells the renderer how much of the canvas the drawer covers, and it centres the cat in
+the rest; (b) leave follow as it is (Marti behind a wide drawer).
+Answer: Tagir, 2026-12-17: calculate the camera position from the viewport and the drawer's width. Built as
+(a): `SceneView.inset`, the CSS pixels covered on the canvas's right; the camera aims `inset / 2` pixels
+right of the cat. M8.6's renderer honours it too.
+
+## M8.7-3 — Hints "top centre" or "near the thing they refer to"            (status: answered, spec updated)
+Where: `06` §1 ("Hints and notices: top centre, under the pills"), §7 ("Hints are one short line near the
+thing they refer to"); M8.7 item 2
+Question: the two sections disagree about where a hint stands.
+Answer: Tagir, 2026-12-17: hints stay near their subject (§7), as since M7, inside the free width and never
+over the hand or the timeline; only notices go to top centre. `06` §1 updated.
+
+## M8.7-4 — Tooltips for place and cat labels in the world            (status: answered)
+Where: M8.7 item 5 ("place and cat labels in the world"); M8.7's acceptance (no `src/render` change); the
+graybox draws those labels as CSS2D elements in `src/render/three/graybox.ts`
+Question: clipping them and giving them a tooltip means changing the renderer.
+Answer: Tagir, 2026-12-17: never clip them, so they always fit and need no tooltip. The alpha scene (M8.6)
+may clip its labels and use `Clip`.
+
 <!-- Gate notes and answers go above this line. -->

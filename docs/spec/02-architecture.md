@@ -11,7 +11,7 @@ scaffold and this file disagree, this file wins, and M0 brings the scaffold into
 | Language | TypeScript, `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` | as in `tsconfig.json` |
 | Build | Vite | static output, `base: './'` so the build runs from any folder, including an itch.io zip |
 | UI | Solid 2.0 (`solid-js`, `@solidjs/web`, `@solidjs/vite-plugin`) | Solid 2 APIs only; see the rules in `CLAUDE.md` |
-| World view | three.js, one orthographic scene | behind `SceneRenderer` (§4); graybox from M5 |
+| World view | three.js, one orthographic scene | behind `SceneRenderer` (§4); graybox from M5 (`three`, WebGL2); the alpha scene from M8.6 (`three/webgpu` and `three/tsl`: `WebGPURenderer` with its own WebGL2 fallback, shaders in TSL, post-processing with `RenderPipeline`) |
 | Simulation host | one Web Worker | `src/bridge/sim.worker.ts` |
 | Content validation | Zod | schemas in `src/content/schemas/` are the single source of content types |
 | Unit tests | Vitest | Node environment |
@@ -44,7 +44,8 @@ src/
   bridge/      protocol.ts host.ts (the worker's code, also run headless in Node) sim.worker.ts
                client.ts inspect.ts (the debug panel's State and Wave tabs, M5, M8)
   render/      SceneRenderer.ts index.ts pulse.ts (assist mode's pulse, M8) three/ (graybox
-               implementation: graybox.ts textures.ts fogPass.ts)
+               implementation: graybox.ts textures.ts fogPass.ts) scene/ (the alpha scene,
+               M8.6: palette.ts build/ cats/ and its passes)
   ui/          Solid components, theme.css
   content/     schemas/ (Zod) load.ts data/
                data/tuning.json
@@ -68,7 +69,7 @@ Allowed imports:
 | `sim` | `sim`, types from `content/schemas` |
 | `player` | `player`, `sim` (pure functions and types), `content` |
 | `bridge` | `sim`, `player`, `content` |
-| `render` | `content` and `sim` types only (`import type`), `three` |
+| `render` | `content` and `sim` types only (`import type`), `three`; `render/three/` may not import `three/webgpu` or `three/tsl`, and `render/scene/` may not import `three` (M8.6) |
 | `ui` | `bridge`, `player`, `render`, `i18n`, `telemetry`, `content` types |
 | `telemetry`, `i18n` | themselves only |
 | `cli`, `scripts` | `sim`, `player`, `content` |
@@ -188,7 +189,8 @@ interface Highlight {                  // `held`: src/player's valid targets (06
   ring: number | null;                 // Gaze's radius in metres, under the pointer
 }
 interface SceneRenderer {
-  mount(canvas: HTMLCanvasElement): void;
+  mount(canvas: HTMLCanvasElement): Promise<void>;  // M8.6: async (WebGPURenderer's init);
+                                                   // the graybox's resolves at once
   render(view: SceneView, dtMs: number): void;
   pick(x: number, y: number): Pick | null;   // what is under a screen point; while something is
                                              // held, a highlighted target before any other hit
@@ -200,7 +202,9 @@ interface SceneRenderer {
 
 `frac` and all floating-point maths live only in `render` and `ui`. Picks report what
 was hit (cat, object, place); they never decide a game rule. The UI imports the renderer
-from `src/render/index.ts` (`createGrayboxRenderer`), and the simulation types it reads in
+from `src/render/index.ts` (`createGrayboxRenderer`; from M8.6 `createRenderer`, which loads
+the build's renderer with a dynamic import keyed on `VITE_BUILD`, so a build never holds both
+`three` and `three/webgpu`), and the simulation types it reads in
 replies from `src/bridge/protocol.ts`, which re-exports them (`ui` may not import `sim`).
 
 For browser tests, the UI mirrors the scene into an accessible, visually hidden list
@@ -233,11 +237,14 @@ these checks; port them, do not call it. `npm run content:check` runs the loader
 
 ## 6. Build variants and flags
 
-- `import.meta.env.VITE_BUILD` is `graybox` or `dressed`.
+- `import.meta.env.VITE_BUILD` is `graybox`, `alpha` or `dressed`, set by Vite modes
+  (`.env.<mode>`) so the commands work on every OS. From M8.6, `npm run dev` and
+  `npm run build` use `alpha`; `dev:graybox` and `build:graybox` the graybox. M9 adds
+  `dressed`.
 - Feature flags come from `tuning.json → flags` and can be overridden by URL query for
   testing (`?flag.assist=1`). No other configuration mechanism.
 - `?seed=`, `?rule=` (played-card rule, overriding `player.playedCardRule`), `?debug=1` and `?dev=1`
   are read by the UI. The UI keeps `?seed=` equal to the game's requested seed (`04` §2).
-- The debug panel is in every build behind `?debug=1` or the backquote key. `?dev=1` is the debug mode:
-  the same panel, open, on a page that shows no teaser and saves nothing, so experiments never overwrite
+- The debug panel is in every build behind `?debug=1` or the backquote key; from M8.7 its tabs live in
+  the drawer beside Journal (`06` §1, §10). `?dev=1` is the debug mode: the same tabs, open, on a page that shows no teaser and saves nothing, so experiments never overwrite
   a game (Tagir, M8-1).
