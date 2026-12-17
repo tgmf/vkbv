@@ -4,12 +4,13 @@
 // back, prime him" step, and the morning cards on the roadworks change nothing.
 //  1. the teaser, "preparing the day" while the seed is vetted, then the `watch` hint;
 //  2. the five objects inspected; a card on Marti (`barely`);
-//  3. played to the fray (`power`, `fray`);
+//  3. played on past midnight into day 2: no fray (Q-1216-6), the day mark on the bar (`power`);
 //  4. back to 17:35, the lure at the front door, played on: the strike, Rokko's locked thread, the end
 //     screen (no button without a URL), Keep playing (`sandbox`);
 //  5. back to the morning, Tea Break and Box on the roadworks, played to the anchor again: no second
 //     end screen;
-//  6. the lure withdrawn (the break alert): the timeline frays; the lure placed again: the anchor again.
+//  6. the lure withdrawn (the break alert): no meeting, the day goes on; the lure placed again: the
+//     anchor again.
 // After each step the page is reloaded and must come back the same: the save, the watched facts, the
 // charge, the edge and the end. A screenshot per step goes to test-results/fp-*.png.
 // M8: it is also the scripted telemetry session (07 §6): the end screen's follow link (the e2e build
@@ -32,6 +33,8 @@ import {
   zoomOut,
 } from './helpers';
 
+/** Day 2 starts 24 hours after 05:40: 1440 one-minute ticks (Q-1216-6). */
+const DAY2 = 1440;
 const OBJECTS = ['melmans_whistle', 'chipped_teacup', 'odds_jar', 'flea_comb', 'old_box'];
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/fp-${name}.png` });
 
@@ -92,7 +95,7 @@ async function state(page: Page) {
     playhead: await playhead(page),
     edge: await edge(page),
     charge: await charge(page),
-    fray: await page.getByTestId('fray').count(),
+    days: await page.locator('[data-testid^="day-"]').count(),
     strike: await page.getByTestId('strike').count(),
     pins: await page.locator('[data-testid^="pin-"]').count(),
   };
@@ -166,13 +169,15 @@ test('the first playthrough, seed 1', async ({ page }) => {
   await shot(page, '05-barely');
   await reloadCheck(page, 'card on Marti');
 
-  // 3. Play on: the rain (the lure becomes affordable), the boat leaves, the timeline frays
-  await playToEnd(page);
-  await expect(page.getByTestId('fray')).toHaveCount(1);
-  expect(await playhead(page)).toBe(1075);
-  await waitHint(page, 'fray');
-  await shot(page, '06-fray');
-  await reloadCheck(page, 'fray');
+  // 3. Play on past midnight into day 2: the rain (the lure becomes affordable), the boat leaves, and
+  // the night and the next morning go on (no fray, Q-1216-6)
+  await playTo(page, DAY2 + 60);
+  expect(await playhead(page)).toBe(DAY2 + 60);
+  expect(await edge(page)).toBe(DAY2 + 60);
+  await expect(page.getByTestId('fray')).toHaveCount(0);
+  await expect(page.getByTestId('day-2')).toHaveAttribute('data-tick', String(DAY2));
+  await shot(page, '06-day-2');
+  await reloadCheck(page, 'day 2');
 
   // 4. Back to 17:35: the lure at the front door; he walks out and meets Rokko
   await goTo(page, 715);
@@ -235,7 +240,8 @@ test('the first playthrough, seed 1', async ({ page }) => {
   await shot(page, '12-anchor-again');
   await reloadCheck(page, 'roadworks');
 
-  // 6. Keep playing: withdraw the lure (it undoes paid facts: the break alert), see the fray
+  // 6. Keep playing: withdraw the lure (it undoes paid facts: the break alert); no meeting, the day
+  // goes on
   await goTo(page, 720);
   const lure = page.locator('[data-testid^="pin-"]', {
     has: page.locator('title', { hasText: 'Lure' }),
@@ -246,10 +252,10 @@ test('the first playthrough, seed 1', async ({ page }) => {
   await shot(page, '13-withdraw-alert');
   await page.getByTestId('alert-confirm').click();
   await landEdit(page);
-  await playToEnd(page);
-  await expect(page.getByTestId('fray')).toHaveCount(1);
+  await playTo(page, 1135);
+  await expect(page.getByTestId('fray')).toHaveCount(0);
   await expect(page.getByTestId('strike')).toHaveCount(0);
-  await shot(page, '14-frayed-again');
+  await shot(page, '14-withdrawn');
   await reloadCheck(page, 'withdrawn');
 
   // ... restore it and watch the anchor again, with no second end screen
@@ -265,7 +271,7 @@ test('the first playthrough, seed 1', async ({ page }) => {
   // every hint showed once at most; those this seed reaches all showed
   const shown = await hintsShown(page);
   expect(new Set(shown).size, shown.join(' ')).toBe(shown.length);
-  for (const h of ['watch', 'ghosts', 'card', 'barely', 'scroll', 'power', 'fray', 'sandbox'])
+  for (const h of ['watch', 'ghosts', 'card', 'barely', 'scroll', 'power', 'sandbox'])
     expect(shown, shown.join(' ')).toContain(h);
   const saved = JSON.parse((await saveOf(page)) ?? '{}') as { player?: { seen?: string[] } };
   expect(saved.player?.seen).toEqual([...shown, 'end', 'teaser'].sort());

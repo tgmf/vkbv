@@ -271,7 +271,8 @@ export function Timeline(props: { game: Game; text: Text }) {
             {(d) => (
               <g class="day" data-testid={`day-${d.n}`} data-tick={d.t}>
                 <line x1={x(d.t)} x2={x(d.t)} y1={Y.weather - 6} y2={Y.bottom + 2} />
-                <text x={x(d.t) + 3} y={Y.bottom + 14}>
+                {/* inside the track, above the playhead's clock (Y.bottom + 20), which it would cover */}
+                <text x={x(d.t) + 3} y={Y.presence + 4}>
                   {props.text('ui.timeline.day', { n: d.n })}
                 </text>
               </g>

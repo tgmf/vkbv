@@ -104,6 +104,7 @@ export function Targets(props: { game: Game; scene: SceneHandle; text: (key: str
               data-testid={`object-${o.id}`}
               data-target="object"
               data-node={o.node}
+              data-visible={frame()?.visible[o.id] ?? 1_000_000}
               {...entry({ object: o.id })}
             >
               {props.text(o.nameKey)}

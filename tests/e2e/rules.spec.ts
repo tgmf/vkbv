@@ -1,18 +1,10 @@
 // The rules of 2026-12-16 in the browser (M8.4), in the debug mode on seed 49598663 (requested seed 1,
 // vetted; the rain starts at 664): pins ahead of the edge wait in the stack and playback fires them; a
 // unique card is withdrawn and moved, by hand and by Delete; a withdrawn lure's cost returns over playback
-// as afterglow, never from scrubbing; a fray marks its causes. Screenshots: test-results/m84-*.png.
+// as afterglow, never from scrubbing. M8.4.1: no fray; Marti on the beach after the boat sailed gets
+// the `boat_gone` hint and no upturned boat. Screenshots: test-results/m84-*.png, m841-*.png.
 import { expect, test, type Page } from '@playwright/test';
-import {
-  charge,
-  goTo,
-  landEdit,
-  playTo,
-  playToEnd,
-  playhead,
-  tickXY,
-  watchConsole,
-} from './helpers';
+import { charge, goTo, landEdit, playTo, playhead, tickXY, watchConsole } from './helpers';
 
 const SEED = 49598663;
 
@@ -150,21 +142,25 @@ test('a withdrawn lure’s cost returns over playback as afterglow, never from s
   expect(errors).toEqual([]);
 });
 
-test('a fray marks its causes (late_lure)', async ({ page }) => {
+test('the boat has gone: Marti on the beach after it sailed (late_lure, Q-1216-6)', async ({
+  page,
+}) => {
   test.setTimeout(10 * 60_000);
   const errors = watchConsole(page);
   await openDev(page);
   await page.getByTestId('pinset').selectOption('late_lure');
-  await playToEnd(page);
-  await expect(page.getByTestId('fray')).toHaveAttribute('data-tick', '1075');
-  // rokkoUnderBoat (item 5) came closest at the fray; Marti's items were never close
-  const mark = page.getByTestId('fray-cause-5');
-  await expect(mark).toHaveAttribute('data-tick', '1075');
-  await expect(page.getByTestId('fray-never')).toHaveAttribute('data-count', '6');
-  // the late lure (1098) waits ahead of the fray
-  await expect(page.getByTestId('ahead')).toHaveAttribute('data-count', '1');
-  await mark.focus();
-  await expect(mark.locator('.list')).toBeVisible();
-  await page.screenshot({ path: 'test-results/m84-fray.png' });
+  // golden late_lure.s1: the boat sails at 1123 and Marti, lured late, sees the empty beach at 1123
+  await playTo(page, 1135);
+  await expect(page.getByTestId('hint')).toHaveAttribute('data-hint', 'boat_gone', {
+    timeout: 60_000,
+  });
+  await expect(page.getByTestId('object-upturned_boat')).toHaveAttribute('data-visible', '0');
+  await expect(page.getByTestId('strike')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/m841-boat-gone.png' });
+  // shown once: it does not come back after a scroll back and replay
+  await page.getByTestId('hint-dismiss').click();
+  await goTo(page, 1100);
+  await playTo(page, 1135);
+  await expect(page.getByTestId('hint')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

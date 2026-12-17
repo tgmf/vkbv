@@ -243,23 +243,21 @@ test.describe('the viewer (M5)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('untouched: the timeline frays when the boat leaves and playback stops there', async ({
+  test('untouched: playback goes on past midnight into day 2; the bar shows the day mark', async ({
     page,
   }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(600_000);
     const errors = watchConsole(page);
     await open(page);
-    await page.keyboard.press('Space');
-    await page.keyboard.press('l');
-    await expect(page.getByTestId('fray')).toBeVisible({ timeout: 240_000 });
-    await expect(page.getByTestId('speed')).toHaveAttribute('data-dir', 'pause');
+    // no fray (Q-1216-6): the boat leaves (1123) and the night goes on; the edge follows the playhead
+    await playTo(page, 1500);
     const t = await playhead(page);
-    expect(t).toBe(1075); // golden untouched.s1: fray at 23:35
-    expect(await edge(page)).toBe(1075);
-    await page.keyboard.press('Space');
-    await page.waitForTimeout(500);
-    expect(await playhead(page)).toBe(1075);
-    await page.screenshot({ path: 'test-results/viewer-fray.png' });
+    expect(t).toBeGreaterThanOrEqual(1500);
+    expect(await edge(page)).toBe(t);
+    await expect(page.getByTestId('fray')).toHaveCount(0);
+    await expect(page.getByTestId('edge')).toHaveAttribute('data-end', 'limit');
+    await expect(page.getByTestId('day-2')).toHaveAttribute('data-tick', '1440');
+    await page.screenshot({ path: 'test-results/viewer-day-2.png' });
     expect(errors).toEqual([]);
   });
 
