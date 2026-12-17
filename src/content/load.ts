@@ -4,6 +4,7 @@ import type { Pin } from '../sim/types';
 import { checkChapter, type ParsedChapter } from './check';
 import { TextSchema, TuningSchema, type TextTable, type Tuning } from './schemas';
 import * as S from './schemas/chapter';
+import { ScenerySchema, type Scenery } from './schemas/scenery';
 import type { Content, EdgeInfo, NodeInfo } from './schemas/content';
 
 export type { Content } from './schemas/content';
@@ -275,4 +276,24 @@ export function parsePinSets(data: unknown, c: Content): Record<string, Pin[]> {
   }
   if (problems.length > 0) throw new ContentError(problems);
   return sets;
+}
+
+/**
+ * The alpha scene's scenery (M8.6), presentation only: the main thread and the content check load it,
+ * the worker never does. Every place and object it names must exist, and every object needs a prop.
+ */
+export function loadScenery(data: unknown, c: Content): Scenery {
+  const problems: string[] = [];
+  const s = parse(ScenerySchema, data, 'ch1/scenery.json', problems);
+  if (s) {
+    for (const id of Object.keys(s.nodes))
+      if (!c.node[id]) problems.push(`ch1/scenery.json: nodes.${id}: no such place`);
+    for (const id of Object.keys(s.objects))
+      if (!c.object[id]) problems.push(`ch1/scenery.json: objects.${id}: no such object`);
+    for (const o of c.objects)
+      if (!s.objects[o.id])
+        problems.push(`ch1/scenery.json: objects.${o.id}: no prop for this object`);
+  }
+  if (!s || problems.length > 0) throw new ContentError(problems);
+  return s;
 }

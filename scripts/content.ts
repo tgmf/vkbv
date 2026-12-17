@@ -4,7 +4,15 @@
 import { parseArgs } from 'node:util';
 import { catActions, writerTodos } from '../src/cli/content-lists';
 import { CHAPTER1_FILES, PINSETS_FILE, TUNING_FILE } from '../src/content/chapter1';
-import { ContentError, loadChapter, loadText, loadTuning, parsePinSets } from '../src/content/load';
+import {
+  ContentError,
+  loadChapter,
+  loadScenery,
+  loadText,
+  loadTuning,
+  parsePinSets,
+} from '../src/content/load';
+import { SCENERY_FILE } from '../src/content/scenery';
 import uiEn from '../src/content/data/ui/en.json';
 import uiRu from '../src/content/data/ui/ru.json';
 
@@ -22,6 +30,10 @@ try {
   const c = loadChapter(CHAPTER1_FILES, tuning, warnings);
   const sets = parsePinSets(PINSETS_FILE, c);
   console.log(`pin sets: ${Object.keys(sets).join(', ')}`);
+  const scenery = loadScenery(SCENERY_FILE, c);
+  console.log(
+    `scenery: ${Object.keys(scenery.nodes).length} places, ${Object.keys(scenery.objects).length} objects, ${scenery.decor.length} decorations`,
+  );
   console.log(
     `places ${c.nodes.length}, edges ${c.edges.length}, cats ${c.cats.length}, activities ${c.activities.length}, ` +
       `objects ${c.objects.length}, cards ${c.cards.length}, storylets ${c.storylets.length}, detectors ${c.detectors.length}`,

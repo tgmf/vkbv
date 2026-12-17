@@ -1,0 +1,170 @@
+{
+  "note": "The alpha scene's scenery (M8.6), presentation only: the worker never reads it. Per place, overrides of what its tags imply (kind, footprint [w, d] in metres, height, roof, facing in degrees: 0 south, 90 east, 180 north, 270 west; props replace the props its tags imply, at [dx, dz] from the place). Per object, the prop that draws it. Decoration not tied to a place, at [x, z] in metres. Written by Claude Code for M8.6 from the place names and map.json; Tagir edits it.",
+  "nodes": {
+    "flat.study": {
+      "kind": "room",
+      "footprint": [5, 4.5],
+      "props": [
+        { "kind": "bed", "at": [-1.5, 0.6] },
+        { "kind": "table", "at": [1.2, -1.2] },
+        { "kind": "shelf", "at": [-0.6, -1.95] }
+      ]
+    },
+    "flat.kitchen": {
+      "kind": "room",
+      "footprint": [4.5, 4.5],
+      "props": [
+        { "kind": "counter", "at": [-0.6, -1.8] },
+        { "kind": "oven", "at": [1.4, -1.8] },
+        { "kind": "table", "at": [0.4, 0.9] }
+      ]
+    },
+    "flat.window_nook": {
+      "kind": "room",
+      "footprint": [3, 3.5],
+      "props": [
+        { "kind": "window_seat", "at": [-0.9, 0] },
+        { "kind": "window", "at": [-1.5, 0], "rot": 90 }
+      ]
+    },
+    "flat.hall": { "kind": "room", "footprint": [3.5, 3.5], "props": [] },
+    "flat.door": { "kind": "room", "footprint": [2.5, 2.5], "props": [] },
+
+    "town.porch": { "kind": "street", "props": [{ "kind": "awning", "at": [0, -2.2] }] },
+    "town.lane_n": { "kind": "street", "props": [{ "kind": "lamp", "at": [2.4, 0] }] },
+    "town.sunny_wall": {
+      "kind": "yard",
+      "footprint": [7, 5],
+      "props": [
+        { "kind": "wall", "at": [0, -2.4] },
+        { "kind": "bench", "at": [0.5, -1.4] }
+      ]
+    },
+    "town.pelageya_window": { "kind": "building", "footprint": [7, 5], "height": 3.5, "facing": 90 },
+    "town.dump_alley": {
+      "kind": "yard",
+      "footprint": [7, 6],
+      "props": [
+        { "kind": "junk", "at": [-1.8, -1.2] },
+        { "kind": "junk", "at": [1.9, 0.9], "rot": 40 },
+        { "kind": "crate", "at": [0.2, -2.3], "rot": 15 },
+        { "kind": "fence", "at": [-3.3, 0], "rot": 90 }
+      ]
+    },
+    "town.roadworks": {
+      "kind": "street",
+      "props": [
+        { "kind": "trench", "at": [0, 2.8] },
+        { "kind": "tools", "at": [2.6, 0.8], "rot": 20 },
+        { "kind": "cone", "at": [-2.4, 1.6] },
+        { "kind": "cone", "at": [2.4, 1.9] }
+      ]
+    },
+    "town.awning": {
+      "kind": "street",
+      "props": [
+        { "kind": "wall", "at": [0, -3] },
+        { "kind": "awning", "at": [0, -2] },
+        { "kind": "bench", "at": [1.6, -1.8] }
+      ]
+    },
+    "town.steps_top": { "kind": "steps", "props": [{ "kind": "lamp", "at": [-2, -1] }] },
+    "town.netmaker_attic": {
+      "kind": "building",
+      "footprint": [6, 5],
+      "height": 4.5,
+      "facing": 270,
+      "props": [{ "kind": "nets", "at": [-1.2, 1.6] }]
+    },
+    "town.lane_s": { "kind": "street", "props": [{ "kind": "lamp", "at": [-2.4, 0] }] },
+    "town.tea_shop": { "kind": "building", "footprint": [7, 6], "height": 3.8, "facing": 225 },
+    "town.crooked_square": {
+      "kind": "yard",
+      "footprint": [10, 9],
+      "props": [
+        { "kind": "tree", "at": [3.2, -3] },
+        { "kind": "lamp", "at": [-3.4, 2.4] },
+        { "kind": "bench", "at": [2.4, 2.6], "rot": 180 }
+      ]
+    },
+    "town.bakery": {
+      "kind": "building",
+      "footprint": [8, 6],
+      "height": 3.8,
+      "facing": 45,
+      "props": [{ "kind": "sacks", "at": [1.8, 0.6] }]
+    },
+    "town.post_office": {
+      "kind": "building",
+      "footprint": [7, 6],
+      "height": 4,
+      "facing": 120,
+      "props": [{ "kind": "sacks", "at": [-1.6, 0.4] }]
+    },
+    "town.laundry_yard": {
+      "kind": "yard",
+      "footprint": [9, 7],
+      "props": [
+        { "kind": "laundry_line", "at": [0, -1.4] },
+        { "kind": "laundry_line", "at": [0, 1.6] },
+        { "kind": "fence", "at": [0, -3.6] }
+      ]
+    },
+    "town.crew_shed": {
+      "kind": "building",
+      "footprint": [6, 5],
+      "height": 3,
+      "roof": "flat",
+      "facing": 100,
+      "props": [{ "kind": "tools", "at": [1.6, 0.6] }]
+    },
+
+    "beach.steps_bottom": { "kind": "shore", "props": [{ "kind": "rock", "at": [3, 1] }] },
+    "beach.north": { "kind": "shore", "props": [] },
+    "beach.pier_stub": { "kind": "shore", "props": [{ "kind": "pier", "at": [0, 7] }] },
+    "beach.chain_start": { "kind": "shore", "props": [] },
+    "beach.chain_mid": { "kind": "shore", "props": [{ "kind": "rock", "at": [-2.5, 2] }] },
+    "beach.tideline": { "kind": "shore", "props": [] },
+    "beach.boat": { "kind": "shore", "props": [] }
+  },
+  "objects": {
+    "melmans_whistle": "whistle",
+    "chipped_teacup": "teacup",
+    "odds_jar": "jar",
+    "flea_comb": "comb",
+    "old_box": "box",
+    "kettle": "kettle",
+    "salvage_shelf": "shelf",
+    "road_barrier": "barrier",
+    "crate_stack": "crates",
+    "tea_shop_sign": "sign",
+    "unclaimed_sock": "sock",
+    "laundry_baskets": "basket",
+    "rusty_chain": "chain",
+    "upturned_boat": "boat",
+    "green_bottle": "bottle"
+  },
+  "decor": [
+    { "kind": "tree", "at": [-14, 27] },
+    { "kind": "tree", "at": [12, 19] },
+    { "kind": "tree", "at": [27, 36] },
+    { "kind": "tree", "at": [-42, 28] },
+    { "kind": "tree", "at": [-44, 66] },
+    { "kind": "tree", "at": [22, 63] },
+    { "kind": "tree", "at": [48, 46] },
+    { "kind": "tree", "at": [-8, 8] },
+    { "kind": "bush", "at": [9, 34] },
+    { "kind": "bush", "at": [-27, 48] },
+    { "kind": "bush", "at": [14, 58] },
+    { "kind": "bush", "at": [36, 68] },
+    { "kind": "bush", "at": [-3, 52] },
+    { "kind": "fence", "at": [8, 40], "rot": 90 },
+    { "kind": "fence", "at": [-2, 60], "rot": 90 },
+    { "kind": "lamp", "at": [-12, 40] },
+    { "kind": "crate", "at": [16, 70], "rot": 30 },
+    { "kind": "rock", "at": [68, 98] },
+    { "kind": "rock", "at": [40, 114] },
+    { "kind": "rock", "at": [83, 108] },
+    { "kind": "bush", "at": [48, 80] }
+  ]
+}
