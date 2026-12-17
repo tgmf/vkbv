@@ -136,8 +136,11 @@ test('ten edits at 08:00–10:00: one recompute each, the main thread per patch,
   expect(sent).toBe(EDITS.length);
   for (const r of rows) expect(r.requests).toBe(1);
   if (browserName === 'chromium') {
+    // the 4 ms is for a laptop's GPU (07 §4): in software WebGL (CI's runners) it is recorded, not
+    // judged, as frame-time.spec.ts does (Tagir, 2026-12-17)
+    const software = /SwiftShader|llvmpipe|software/i.test(renderer);
     const patchMs = 4; // budgets.patchMs (07 §4)
-    for (const r of rows) expect(r.patchMaxMs).toBeLessThanOrEqual(patchMs);
+    if (!software) for (const r of rows) expect(r.patchMaxMs).toBeLessThanOrEqual(patchMs);
     const per = (r: PerfRow) => r.patchMs / Math.max(1, r.patches);
     const first = rows[0];
     const last = rows[rows.length - 1];
