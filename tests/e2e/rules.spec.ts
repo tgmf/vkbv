@@ -161,6 +161,7 @@ test('the boat has gone: Marti on the beach after it sailed (late_lure, Q-1216-6
   await page.getByTestId('hint-dismiss').click();
   await goTo(page, 1100);
   await playTo(page, 1135);
-  await expect(page.getByTestId('hint')).toHaveCount(0);
+  // (another hint may come up meanwhile, such as the timed `inspect`)
+  await expect(page.locator('[data-testid="hint"][data-hint="boat_gone"]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
